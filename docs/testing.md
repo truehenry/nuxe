@@ -29,4 +29,6 @@ On 2026-12-21, curl received HTTP 200 for both home and login with each approxim
 
 The Chromium probe with legacy API masks reported `BigInt is not defined` for both pages under both user agents, with zero body text. This error is produced by Chromium with an imposed mask. It identifies a possible API dependency, not an observed EdgeHTML error.
 
+The [Windows ChakraCore run](https://github.com/truehenry/nuxe/actions/runs/50738599616) parsed its control successfully and returned `0x00030002` with `SyntaxError: Syntax error` for the X entry script in classic-script mode. The captured file's SHA-256 was `002aa7f92ee870c46b0a728d483dbe0218c5d874972101a96469cd48a8876756`. The parser did not identify the failing token. Independent source inspection found `import.meta` and top-level `await`; classic-script parsing alone cannot establish how the target browser's module loader behaves.
+
 The entry module includes JavaScript module constructs that need a pre-execution transformation path. The documented UWP WebView interception API postdates both targeted phone builds, and injecting after document load cannot intercept the original module graph. A compatibility patch should wait for evidence from an actual EdgeHTML environment and a viable origin-preserving integration path.
