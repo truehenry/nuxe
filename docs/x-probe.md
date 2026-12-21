@@ -9,7 +9,9 @@ python3 -m venv .venv
 .venv/bin/python tools/probe.py --profile 1607 --ua-only
 ```
 
-The probe uses fresh contexts, a mobile viewport and approximate user-agent/API profiles. It records document, script, CSS and API request statuses, script exceptions, basic render signals and Chromium's syntax/CSS feature support. The CSS results describe Chromium, and the run does not simulate Chakra parsing, legacy CSS layout or device policy. No credentials or account actions are needed.
+The probe uses fresh contexts, a mobile viewport and approximate user-agent/API profiles. It records resource statuses, script exceptions, basic render signals, Chromium feature support and modern CSS features found in startup stylesheets. To check the startup modules with Acorn 8.15.0, extract its [npm package](https://registry.npmjs.org/acorn/-/acorn-8.15.0.tgz) and pass `--acorn /path/to/package/dist/acorn.js`. Acorn runs in a separate local browser context and parses captured public scripts as source text.
+
+The syntax diagnostics use ECMAScript version baselines. The CSS inventory flags features present in a stylesheet. Actual Chakra parsing, EdgeHTML layout and Mobile device policy require a legacy runtime. No credentials or account actions are needed.
 
 ## Observed on 2026-12-21
 
