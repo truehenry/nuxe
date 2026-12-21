@@ -35,6 +35,11 @@ $build = Join-Path ([IO.Path]::GetTempPath()) "nuxe-$buildId"
 $output = Join-Path $root "artifacts\sideload\$buildId"
 $cert = $null
 $trustedRoot = $null
+$trustStore = 'Cert:\CurrentUser\Root'
+if ($env:GITHUB_ACTIONS -eq 'true') {
+    # The hosted runner is disposable and its machine store avoids an interactive user trust prompt.
+    $trustStore = 'Cert:\LocalMachine\Root'
+}
 try {
     New-Item -ItemType Directory -Path $build | Out-Null
     $packages = Join-Path $build 'AppPackages'
@@ -120,6 +125,7 @@ try {
 
     $packagePath = Join-Path $staging 'nuXe-ARM32.appx'
     Copy-Item -LiteralPath $app.FullName -Destination $packagePath
+    Write-Host 'ARM32 package and dependencies validated. Signing the test package.'
     $certificateParameters = @{
         Type = 'Custom'
         Subject = $manifest.Package.Identity.Publisher
@@ -138,7 +144,8 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "APPX signing failed with exit code $LASTEXITCODE."
     }
-    $trustedRoot = Import-Certificate -FilePath $certificatePath -CertStoreLocation 'Cert:\CurrentUser\Root'
+    Write-Host "Verifying the APPX signature using $trustStore."
+    $trustedRoot = Import-Certificate -FilePath $certificatePath -CertStoreLocation $trustStore
     & $signTool verify /pa /v $packagePath
     if ($LASTEXITCODE -ne 0) {
         throw "APPX signature verification failed with exit code $LASTEXITCODE."
@@ -152,7 +159,7 @@ try {
     }
     Write-Host "Verified ARM32 sideload files: $output"
 } finally {
-    if ($trustedRoot) { Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($trustedRoot.Thumbprint)" }
+    if ($trustedRoot) { Remove-Item -LiteralPath "$trustStore\$($trustedRoot.Thumbprint)" }
     if ($cert) { Remove-Item -LiteralPath "Cert:\CurrentUser\My\$($cert.Thumbprint)" -DeleteKey }
     if (Test-Path -LiteralPath $build) { Remove-Item -LiteralPath $build -Recurse -Force }
 }
