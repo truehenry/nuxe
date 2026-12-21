@@ -1,0 +1,29 @@
+name: nuXe ARM32 APPX
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/nuXe/**'
+      - 'tools/build-arm32.ps1'
+      - '.github/workflows/arm32.yml'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  appx:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, sign and verify ARM32 APPX
+        shell: powershell
+        run: ./tools/build-arm32.ps1
+      - name: Upload sideload files
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuXe-ARM32
+          path: artifacts/sideload/
+          if-no-files-found: error
