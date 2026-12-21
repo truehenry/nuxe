@@ -6,6 +6,7 @@ on:
     paths:
       - 'tools/http_probe.py'
       - 'tools/chakra_probe.ps1'
+      - 'tools/babel_probe.cjs'
       - '.github/workflows/chakra-probe.yml'
 
 permissions:
@@ -31,6 +32,22 @@ jobs:
           if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne '7FE7E547A1A538CE93803D2530249233A3A51ED5870A9D006A236A1240C4A06B') { throw 'ChakraCore archive hash mismatch' }
           Expand-Archive $archive -DestinationPath "$env:RUNNER_TEMP/chakra"
           ./tools/chakra_probe.ps1 -Dll "$env:RUNNER_TEMP/chakra/x64/ChakraCore.dll" -AssetsDirectory "$env:RUNNER_TEMP/nuxe-assets" -Output probe-report/chakra.json
+      - name: Transpile captured startup module
+        shell: pwsh
+        run: |
+          $archive = "$env:RUNNER_TEMP/babel.tgz"
+          Invoke-WebRequest 'https://registry.npmjs.org/@babel/standalone/-/standalone-7.28.5.tgz' -OutFile $archive
+          if ((Get-FileHash $archive -Algorithm SHA256).Hash -ne 'AB51D15B14F07B90A5814AB0060344B2A0CED71C34EC3C0FEDDA610D47066ED8') { throw 'Babel archive hash mismatch' }
+          New-Item -ItemType Directory -Force "$env:RUNNER_TEMP/babel" | Out-Null
+          tar -xzf $archive -C "$env:RUNNER_TEMP/babel"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node tools/babel_probe.cjs "$env:RUNNER_TEMP/babel/package/babel.js" "$env:RUNNER_TEMP/nuxe-assets" "$env:RUNNER_TEMP/nuxe-transpiled"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Copy-Item "$env:RUNNER_TEMP/nuxe-transpiled/analysis.json" probe-report/babel-analysis.json
+      - name: Parse Babel output with ChakraCore
+        shell: pwsh
+        run: |
+          ./tools/chakra_probe.ps1 -Dll "$env:RUNNER_TEMP/chakra/x64/ChakraCore.dll" -AssetsDirectory "$env:RUNNER_TEMP/nuxe-transpiled" -Output probe-report/chakra-transpiled.json
       - uses: actions/upload-artifact@v4
         if: always()
         with:
