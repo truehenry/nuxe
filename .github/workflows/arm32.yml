@@ -19,11 +19,12 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build, sign and verify ARM32 APPX
+        id: package
         shell: powershell
         run: ./tools/build-arm32.ps1
       - name: Upload sideload files
         uses: actions/upload-artifact@v4
         with:
           name: nuXe-ARM32
-          path: artifacts/sideload/
+          path: ${{ steps.package.outputs.artifact_path }}
           if-no-files-found: error

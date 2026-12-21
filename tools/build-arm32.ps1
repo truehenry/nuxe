@@ -4,6 +4,7 @@ Set-StrictMode -Version Latest
 $root = Split-Path -Parent $PSScriptRoot
 $project = Join-Path $root 'src\nuXe\nuXe.csproj'
 $sdkVersion = '10.0.19041.0'
+$minimumVersion = [version]'10.0.14393.0'
 $programFilesX86 = ${env:ProgramFiles(x86)}
 $sdk = Join-Path $programFilesX86 'Windows Kits\10'
 $sdkBin = Join-Path $sdk "bin\$sdkVersion\x64"
@@ -29,8 +30,9 @@ function Read-PackageManifest($archive) {
     try { return [xml]$reader.ReadToEnd() } finally { $reader.Dispose() }
 }
 
-$build = Join-Path ([IO.Path]::GetTempPath()) ("nuxe-" + [guid]::NewGuid())
-$output = Join-Path $root 'artifacts\sideload'
+$buildId = [guid]::NewGuid().ToString('N')
+$build = Join-Path ([IO.Path]::GetTempPath()) "nuxe-$buildId"
+$output = Join-Path $root "artifacts\sideload\$buildId"
 $cert = $null
 $trustedRoot = $null
 try {
@@ -59,7 +61,7 @@ try {
         if ($manifest.Package.Identity.ProcessorArchitecture -ne 'arm') {
             throw "Package architecture is $($manifest.Package.Identity.ProcessorArchitecture); expected arm."
         }
-        if ($manifest.Package.Dependencies.TargetDeviceFamily.MinVersion -ne '10.0.14393.0') {
+        if ([version]$manifest.Package.Dependencies.TargetDeviceFamily.MinVersion -ne $minimumVersion) {
             throw 'The APPX manifest does not target the expected Mobile OS build floor.'
         }
         $executable = $archive.GetEntry([string]$manifest.Package.Applications.Application.Executable)
@@ -89,8 +91,15 @@ try {
         if ($file.DirectoryName -notmatch '[\\/]Dependencies([\\/]|$)') { continue }
         $archive = [IO.Compression.ZipFile]::OpenRead($file.FullName)
         try {
-            $identity = (Read-PackageManifest $archive).Package.Identity
-            if ($identity.GetAttribute('ProcessorArchitecture') -in @('arm', 'neutral', '')) {
+            $frameworkManifest = Read-PackageManifest $archive
+            $identity = $frameworkManifest.Package.Identity
+            $families = $frameworkManifest.SelectNodes("//*[local-name()='TargetDeviceFamily']")
+            $mobileFamily = $families | Where-Object {
+                $_.GetAttribute('Name') -in @('Windows.Universal', 'Windows.Mobile') -and
+                [version]$_.GetAttribute('MinVersion') -le $minimumVersion
+            } | Select-Object -First 1
+            if ($identity.GetAttribute('ProcessorArchitecture') -in @('arm', 'neutral', '') -and
+                ($families.Count -eq 0 -or $mobileFamily)) {
                 [pscustomobject]@{ Identity = $identity; File = $file }
             }
         } finally {
@@ -138,6 +147,9 @@ try {
     Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination (Join-Path $staging 'README.md')
     New-Item -ItemType Directory -Path $output -Force | Out-Null
     Copy-Item -Path (Join-Path $staging '*') -Destination $output -Recurse -Force
+    if ($env:GITHUB_OUTPUT) {
+        Add-Content -LiteralPath $env:GITHUB_OUTPUT -Value "artifact_path=$output" -Encoding UTF8
+    }
     Write-Host "Verified ARM32 sideload files: $output"
 } finally {
     if ($trustedRoot) { Remove-Item -LiteralPath "Cert:\CurrentUser\Root\$($trustedRoot.Thumbprint)" }
