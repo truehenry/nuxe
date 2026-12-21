@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.vs/
+[Bb]in/
+[Oo]bj/
+AppPackages/
+artifacts/
+*.pfx
+*.p12
+*.appx
+*.appxbundle
