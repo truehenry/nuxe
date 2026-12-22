@@ -21,7 +21,6 @@ namespace NuXe
             InitializeComponent();
             Log.Init();
             UnhandledException += OnUnhandledException;
-            try { AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException; } catch { }
             Suspending += OnSuspending;
             Resuming += OnResuming;
             try
@@ -51,16 +50,6 @@ namespace NuXe
                 {
                     e.Handled = true;
                 }
-            }
-            catch { }
-        }
-
-        void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
-        {
-            try
-            {
-                var ex = e.ExceptionObject as Exception;
-                Log.Immediate("crash", "AppDomain unhandled: " + (ex != null ? ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace : (e.ExceptionObject == null ? "null" : e.ExceptionObject.ToString())));
             }
             catch { }
         }
