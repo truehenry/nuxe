@@ -34,13 +34,18 @@ internal sealed class KeyboardHook : IDisposable
 
     private readonly LowLevelKeyboardProc _callback;
     private readonly Action<AppShortcut> _onShortcut;
+    private readonly Func<AppShortcut, bool>? _canHandle;
     private readonly IntPtr _targetWindow;
     private readonly IntPtr _hook;
 
-    public KeyboardHook(IntPtr targetWindow, Action<AppShortcut> onShortcut)
+    public KeyboardHook(
+        IntPtr targetWindow,
+        Action<AppShortcut> onShortcut,
+        Func<AppShortcut, bool>? canHandle = null)
     {
         _targetWindow = targetWindow;
         _onShortcut = onShortcut;
+        _canHandle = canHandle;
         _callback = HookCallback;
         _hook = SetWindowsHookEx(WhKeyboardLl, _callback, GetModuleHandle(null), 0);
     }
@@ -78,7 +83,7 @@ internal sealed class KeyboardHook : IDisposable
                     break;
             }
 
-            if (shortcut.HasValue)
+            if (shortcut.HasValue && (_canHandle?.Invoke(shortcut.Value) ?? true))
             {
                 _onShortcut(shortcut.Value);
                 return (IntPtr)1;

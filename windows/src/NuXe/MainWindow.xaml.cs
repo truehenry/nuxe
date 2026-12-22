@@ -191,7 +191,10 @@ public sealed partial class MainWindow : Window
     {
         try
         {
-            _keyboardHook = new KeyboardHook(_windowHandle, OnShortcut);
+            _keyboardHook = new KeyboardHook(
+                _windowHandle,
+                OnShortcut,
+                shortcut => shortcut != AppShortcut.Escape || _isFullscreen);
 
             var userDataFolder = Path.Combine(_dataDirectory, "WebView2");
             Directory.CreateDirectory(userDataFolder);
@@ -466,6 +469,24 @@ public sealed partial class MainWindow : Window
             popupCore.Settings.AreBrowserAcceleratorKeysEnabled = false;
             popupCore.Settings.AreDevToolsEnabled = false;
             popupCore.Settings.IsStatusBarEnabled = false;
+            popupCore.NavigationStarting += (_, popupNavArgs) =>
+            {
+                var navKind = NavigationPolicy.Classify(popupNavArgs.Uri);
+                if (navKind == NavigationKind.External)
+                {
+                    popupNavArgs.Cancel = true;
+                    LaunchExternal(popupNavArgs.Uri);
+                }
+                else if (navKind == NavigationKind.UnsupportedScheme)
+                {
+                    popupNavArgs.Cancel = true;
+                }
+                else if (navKind == NavigationKind.Ignore &&
+                         !string.Equals(popupNavArgs.Uri, "about:blank", StringComparison.OrdinalIgnoreCase))
+                {
+                    popupNavArgs.Cancel = true;
+                }
+            };
             popupCore.NewWindowRequested += (_, popupArgs) =>
             {
                 var popupKind = NavigationPolicy.Classify(popupArgs.Uri);
@@ -837,6 +858,11 @@ public sealed partial class MainWindow : Window
                 TitleBarDragRegion.Visibility = Visibility.Visible;
                 ApplyTitleBarTheme(_currentBackground);
                 UpdateTitleBarLayout();
+                if (XWebView.CoreWebView2?.ContainsFullScreenElement == true)
+                {
+                    _ = XWebView.CoreWebView2.ExecuteScriptAsync(
+                        "document.fullscreenElement && document.exitFullscreen()");
+                }
             }
         }
         catch (Exception ex)
