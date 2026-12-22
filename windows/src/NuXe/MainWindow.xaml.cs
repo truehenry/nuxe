@@ -195,7 +195,7 @@ public sealed partial class MainWindow : Window
 
             var userDataFolder = Path.Combine(_dataDirectory, "WebView2");
             Directory.CreateDirectory(userDataFolder);
-            _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
+            _environment = await CoreWebView2Environment.CreateWithOptionsAsync(null, userDataFolder, null);
             await XWebView.EnsureCoreWebView2Async(_environment);
 
             var core = XWebView.CoreWebView2;
