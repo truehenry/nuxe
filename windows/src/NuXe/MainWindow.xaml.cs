@@ -195,7 +195,7 @@ public sealed partial class MainWindow : Window
 
             var userDataFolder = Path.Combine(_dataDirectory, "WebView2");
             Directory.CreateDirectory(userDataFolder);
-            _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder, null);
+            _environment = await CoreWebView2Environment.CreateAsync(null, userDataFolder);
             await XWebView.EnsureCoreWebView2Async(_environment);
 
             var core = XWebView.CoreWebView2;
@@ -761,7 +761,7 @@ public sealed partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseInOut }
         };
         Storyboard.SetTarget(backgroundFade, SplashBackground);
-        Storyboard.SetTargetProperty(backgroundFade, nameof(Opacity));
+        Storyboard.SetTargetProperty(backgroundFade, "Opacity");
         storyboard.Children.Add(backgroundFade);
 
         var logoFade = new DoubleAnimation
@@ -773,7 +773,7 @@ public sealed partial class MainWindow : Window
             EasingFunction = new CubicEase { EasingMode = EasingMode.EaseIn }
         };
         Storyboard.SetTarget(logoFade, SplashLogo);
-        Storyboard.SetTargetProperty(logoFade, nameof(Opacity));
+        Storyboard.SetTargetProperty(logoFade, "Opacity");
         storyboard.Children.Add(logoFade);
 
         storyboard.Completed += (_, _) =>
@@ -974,7 +974,7 @@ public sealed partial class MainWindow : Window
         _startupTimeout.Stop();
         HideSplashImmediately();
 
-        if (exception is not WebView2RuntimeNotFoundException)
+        if (!exception.GetType().Name.Contains("WebView2RuntimeNotFound", StringComparison.OrdinalIgnoreCase))
         {
             ErrorTitle.Text = "nuXe could not start";
             ErrorDetail.Text = "Microsoft Edge WebView2 could not be initialised. " + exception.Message;
