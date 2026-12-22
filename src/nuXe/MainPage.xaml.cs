@@ -482,13 +482,13 @@ namespace NuXe
 
         async Task StartEngineAsync()
         {
-            if (initialised || initialising) return;
+            if (main != null || initialising) return;
             initialising = true;
             try
             {
-                if (main == null && Surface.ActualWidth < 1)
+                if (Surface.ActualWidth < 1)
                 {
-                    // Layout has not run yet; try again on next tick.
+                    // Layout has not run yet; try again shortly.
                     await Task.Delay(30);
                     initialising = false;
                     if (pageLoaded) await StartEngineAsync();
@@ -505,37 +505,40 @@ namespace NuXe
                 displayScale = GetDisplayScale();
                 SetupInputPane();
 
-                Package runtime = Package.Current.Dependencies.FirstOrDefault(p => p.Id.Name == "OsmosisView.Runtime");
-                if (runtime == null)
+                if (!Osmosis.Initialized)
                 {
-                    throw new Exception("The OsmosisView.Runtime framework package is not installed.");
+                    Package runtime = Package.Current.Dependencies.FirstOrDefault(p => p.Id.Name == "OsmosisView.Runtime");
+                    if (runtime == null)
+                    {
+                        throw new Exception("The OsmosisView.Runtime framework package is not installed.");
+                    }
+
+                    StorageFolder local = ApplicationData.Current.LocalFolder;
+                    StorageFolder cache = await local.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
+                    string downloadPath = await PrepareDownloadFolder(local);
+
+                    engineCallback = OnEngineEvent;
+                    var config = new Osmosis.Config
+                    {
+                        Resources = runtime.InstalledLocation.Path,
+                        Data = local.Path,
+                        Cache = cache.Path,
+                        MemoryLimit = MemoryManager.AppMemoryUsageLimit,
+                        UserAgent = MobileUserAgent,
+                        Callback = Marshal.GetFunctionPointerForDelegate(engineCallback),
+                        Context = IntPtr.Zero,
+                        Downloads = downloadPath,
+                        KeepSessionCookies = 1
+                    };
+
+                    int code = Osmosis.lw_init(ref config);
+                    if (code != 0)
+                    {
+                        throw new Exception("WebKit runtime failed to initialise (code " + code + ").");
+                    }
+                    Osmosis.Initialized = true;
+                    initialised = true;
                 }
-
-                StorageFolder local = ApplicationData.Current.LocalFolder;
-                StorageFolder cache = await local.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
-                string downloadPath = await PrepareDownloadFolder(local);
-
-                engineCallback = OnEngineEvent;
-                var config = new Osmosis.Config
-                {
-                    Resources = runtime.InstalledLocation.Path,
-                    Data = local.Path,
-                    Cache = cache.Path,
-                    MemoryLimit = MemoryManager.AppMemoryUsageLimit,
-                    UserAgent = MobileUserAgent,
-                    Callback = Marshal.GetFunctionPointerForDelegate(engineCallback),
-                    Context = IntPtr.Zero,
-                    Downloads = downloadPath,
-                    KeepSessionCookies = 1
-                };
-
-                int code = Osmosis.lw_init(ref config);
-                if (code != 0)
-                {
-                    throw new Exception("WebKit runtime failed to initialise (code " + code + ").");
-                }
-                Osmosis.Initialized = true;
-                initialised = true;
 
                 double w = Math.Max(1.0, Surface.ActualWidth);
                 double h = Math.Max(1.0, Surface.ActualHeight);
@@ -563,6 +566,7 @@ namespace NuXe
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
                 Osmosis.lw_view_set_visible(view, 1);
                 Osmosis.lw_view_load_url(view, HomeUrl);
+                initialising = false;
             }
             catch (Exception ex)
             {
@@ -679,6 +683,10 @@ namespace NuXe
             if (main != null && main.View != IntPtr.Zero)
             {
                 try { Osmosis.lw_view_set_visible(main.View, popups.Count == 0 ? 1 : 0); } catch { }
+            }
+            if (geolocationWant > 0 && geolocator == null)
+            {
+                StartGeolocationAsync(geolocationWant == 2);
             }
             ScheduleResize();
         }

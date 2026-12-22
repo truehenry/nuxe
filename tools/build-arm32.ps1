@@ -351,12 +351,28 @@ Notes:
 
     New-Item -ItemType Directory -Path $output -Force | Out-Null
     $zipPath = Join-Path $output 'nuXe-Phone-ARM32.zip'
-    Compress-Archive -Path (Join-Path $staging '*') -DestinationPath $zipPath -CompressionLevel Optimal -Force
+    if (Test-Path -LiteralPath $zipPath) { Remove-Item -LiteralPath $zipPath -Force }
+    # Build the archive manually so every entry uses forward-slash separators.
+    $zipArchive = [IO.Compression.ZipFile]::Open($zipPath, [IO.Compression.ZipArchiveMode]::Create)
+    try {
+        $stagingRoot = (Resolve-Path -LiteralPath $staging).Path.TrimEnd('\')
+        foreach ($file in Get-ChildItem -LiteralPath $staging -Recurse -File) {
+            $relative = $file.FullName.Substring($stagingRoot.Length + 1).Replace('\', '/')
+            [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zipArchive, $file.FullName, $relative, [IO.Compression.CompressionLevel]::Optimal) | Out-Null
+        }
+    } finally {
+        $zipArchive.Dispose()
+    }
 
     # Verify the install-only archive contains exactly the expected install files.
     $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
     try {
-        $entries = @($zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') })
+        $entries = @($zip.Entries | ForEach-Object { $_.FullName })
+        foreach ($entryName in $entries) {
+            if ($entryName.Contains('\')) {
+                throw "Install ZIP entry uses a backslash separator: $entryName"
+            }
+        }
         $expected = @(
             'nuXe-ARM32.appx', 'nuXe-Development.cer', 'OsmosisView.cer', 'INSTALL.txt',
             'Dependencies/OsmosisView.Runtime.appx',
