@@ -4,6 +4,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
+using Windows.Foundation;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -18,6 +19,8 @@ namespace NuXe
         public App()
         {
             InitializeComponent();
+            Suspending += OnSuspending;
+            Resuming += OnResuming;
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
@@ -59,7 +62,7 @@ namespace NuXe
             }
         }
 
-        protected override void OnSuspending(object sender, SuspendingEventArgs e)
+        void OnSuspending(object sender, SuspendingEventArgs e)
         {
             Deferral deferral = e.SuspendingOperation.GetDeferral();
             if (!Osmosis.Initialized)
@@ -86,7 +89,7 @@ namespace NuXe
             Task.Delay(1200).ContinueWith(delegate { CompleteSuspendDeferral(); });
         }
 
-        protected override void OnResuming(object sender, object e)
+        void OnResuming(object sender, object e)
         {
             if (Osmosis.Initialized)
             {
