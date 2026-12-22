@@ -319,12 +319,9 @@ public sealed partial class MainWindow : Window
         RootGrid.Background = new SolidColorBrush(color);
         XWebView.DefaultBackgroundColor = color;
 
-        if (SplashOverlay.Visibility == Visibility.Visible)
-        {
-            SplashBackground.Background = new SolidColorBrush(color);
-            var splashForeground = ThemePalette.ForBackground(_currentBackground).Foreground;
-            SplashLogo.Fill = new SolidColorBrush(ToColor(splashForeground));
-        }
+        SplashBackground.Background = new SolidColorBrush(color);
+        var splashForeground = ThemePalette.ForBackground(_currentBackground).Foreground;
+        SplashLogo.Fill = new SolidColorBrush(ToColor(splashForeground));
 
         ApplyTitleBarTheme(_currentBackground);
     }

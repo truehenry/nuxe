@@ -66,6 +66,42 @@ jobs:
           Compress-Archive -Path 'windows/artifacts/publish/*' -DestinationPath "windows/artifacts/nuXe-Portable-$env:NUXE_VERSION.zip" -Force
           Get-ChildItem windows/artifacts | Select-Object Name, Length | Format-Table -AutoSize
 
+      - name: Smoke test installer and launch
+        run: |
+          $installDir = Join-Path $env:RUNNER_TEMP 'nuXeInstall'
+          $installLog = Join-Path $env:RUNNER_TEMP 'nuXe-install.log'
+          $setup = "windows/artifacts/nuXe-Setup-$env:NUXE_VERSION.exe"
+          $args = @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART', '/SP-', '/CURRENTUSER', "/DIR=`"$installDir`"", "/LOG=`"$installLog`"")
+          $installer = Start-Process -FilePath $setup -ArgumentList $args -Wait -PassThru
+          if ($installer.ExitCode -ne 0) {
+            if (Test-Path $installLog) { Get-Content $installLog -Tail 60 }
+            throw "Installer exited with code $($installer.ExitCode)"
+          }
+          $exe = Join-Path $installDir 'nuXe.exe'
+          if (!(Test-Path $exe)) { throw 'nuXe.exe was not installed.' }
+          if (!(Test-Path (Join-Path $installDir 'Assets\nuXe.ico'))) { throw 'App icon asset was not installed.' }
+
+          $dataDir = Join-Path $env:LOCALAPPDATA 'nuXe'
+          if (Test-Path $dataDir) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
+          $app = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 12
+          if ($app.HasExited) { throw "nuXe exited early with code $($app.ExitCode)" }
+          $appLog = Join-Path $dataDir 'logs\nuXe.log'
+          if (!(Test-Path $appLog)) { throw 'nuXe did not write a startup log.' }
+          Get-Content $appLog
+          if (!(Select-String -Path $appLog -Pattern 'WebView2 runtime' -Quiet)) {
+            throw 'nuXe did not initialise the installed WebView2 Runtime.'
+          }
+          Stop-Process -Id $app.Id -Force -ErrorAction SilentlyContinue
+
+          $uninstaller = Join-Path $installDir 'unins000.exe'
+          if (!(Test-Path $uninstaller)) { throw 'Uninstaller was not installed.' }
+          Start-Process -FilePath $uninstaller -ArgumentList @('/VERYSILENT', '/SUPPRESSMSGBOXES', '/NORESTART') -Wait
+          Start-Sleep -Seconds 2
+          if (Test-Path $exe) { throw 'Uninstaller did not remove nuXe.exe.' }
+          if (Test-Path $dataDir) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
+          Write-Host 'Installer, launch and uninstall smoke test passed.'
+
       - name: Upload installers
         uses: actions/upload-artifact@v4
         with:
