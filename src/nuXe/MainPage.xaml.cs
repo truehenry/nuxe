@@ -281,6 +281,7 @@ namespace NuXe
         {
             SplashLogo.Data = BuildXGeometry();
             SplashLogo.Stretch = Stretch.Uniform;
+            SplashMask.Stretch = Stretch.None;
             SplashMask.Visibility = Visibility.Collapsed;
         }
 
@@ -369,7 +370,7 @@ namespace NuXe
                 maskXGeometry.Transform = maskTransform;
                 maskGeometry.Children.Add(new RectangleGeometry { Rect = new Rect(0, 0, w, h) });
                 maskGeometry.Children.Add(maskXGeometry);
-                SplashMask.Clip = maskGeometry;
+                SplashMask.Data = maskGeometry;
             }
             var rect = maskGeometry.Children[0] as RectangleGeometry;
             if (rect != null) rect.Rect = new Rect(0, 0, w, h);
@@ -466,12 +467,15 @@ namespace NuXe
             catch { }
         }
 
-        async void HideStatusBar()
+        void HideStatusBar()
         {
             try
             {
-                var sb = StatusBar.GetForCurrentView();
-                await sb.HideAsync();
+                var av = ApplicationView.GetForCurrentView();
+                if (!av.IsFullScreenMode)
+                {
+                    av.TryEnterFullScreenMode();
+                }
             }
             catch { }
         }
@@ -581,16 +585,6 @@ namespace NuXe
 
         async Task<string> PrepareDownloadFolder(StorageFolder local)
         {
-            try
-            {
-                StorageFolder downloads = KnownFolders.DownloadsFolder;
-                if (downloads != null)
-                {
-                    StorageFolder sub = await downloads.CreateFolderAsync("nuXe", CreationCollisionOption.OpenIfExists);
-                    if (sub != null) return sub.Path;
-                }
-            }
-            catch { }
             try
             {
                 StorageFolder sub = await local.CreateFolderAsync("Downloads", CreationCollisionOption.OpenIfExists);
@@ -795,10 +789,6 @@ namespace NuXe
                 if (host.View != IntPtr.Zero)
                 {
                     SendThemeScript(host);
-                    if (Osmosis.Initialized)
-                    {
-                        try { Osmosis.lw_set_site_user_agent(null, null); } catch { }
-                    }
                 }
             }
         }

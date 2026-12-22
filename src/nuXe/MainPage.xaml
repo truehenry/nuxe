@@ -13,8 +13,8 @@
       <Rectangle x:Name="SplashSolid" Fill="Black" />
       <Path x:Name="SplashLogo" HorizontalAlignment="Center" VerticalAlignment="Center"
             Width="96" Height="96" Stretch="Uniform" Fill="White" />
-      <Rectangle x:Name="SplashMask" HorizontalAlignment="Stretch" VerticalAlignment="Stretch"
-                 Fill="Black" Visibility="Collapsed" />
+      <Path x:Name="SplashMask" HorizontalAlignment="Left" VerticalAlignment="Top"
+            Stretch="None" Fill="Black" Visibility="Collapsed" />
     </Grid>
     <Grid x:Name="ErrorOverlay" Visibility="Collapsed" Background="#E6000000">
       <StackPanel HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="360" Margin="24">

@@ -13,7 +13,7 @@ namespace NuXe
     sealed partial class App : Application
     {
         static readonly Osmosis.SuspendedCallback SuspendDone = OnSuspendDone;
-        static Deferral suspendDeferral;
+        static SuspendingDeferral suspendDeferral;
         static int suspendCompleted;
 
         public App()
@@ -55,7 +55,7 @@ namespace NuXe
             {
                 return;
             }
-            Deferral deferral = Interlocked.Exchange(ref suspendDeferral, null);
+            SuspendingDeferral deferral = Interlocked.Exchange(ref suspendDeferral, null);
             if (deferral != null)
             {
                 try { deferral.Complete(); } catch { }
@@ -64,7 +64,7 @@ namespace NuXe
 
         void OnSuspending(object sender, SuspendingEventArgs e)
         {
-            Deferral deferral = e.SuspendingOperation.GetDeferral();
+            SuspendingDeferral deferral = e.SuspendingOperation.GetDeferral();
             if (!Osmosis.Initialized)
             {
                 deferral.Complete();

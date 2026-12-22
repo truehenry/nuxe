@@ -170,14 +170,12 @@ namespace NuXe
             var xml = ToastNotificationManager.GetTemplateContent(ToastTemplateType.ToastText02);
             var texts = xml.GetElementsByTagName("text");
             string safeTitle = string.IsNullOrEmpty(title) ? "X" : title;
-            while (texts.Length > 0 && texts[0].HasChildNodes) texts[0].RemoveChild(texts[0].FirstChild);
             if (texts.Length > 0)
             {
                 texts[0].AppendChild(xml.CreateTextNode(safeTitle));
             }
             if (texts.Length > 1)
             {
-                while (texts[1].HasChildNodes) texts[1].RemoveChild(texts[1].FirstChild);
                 texts[1].AppendChild(xml.CreateTextNode(body ?? ""));
             }
             var toast = new ToastNotification(xml);
@@ -259,7 +257,7 @@ namespace NuXe
                 geolocationHigh = high;
                 try
                 {
-                    Geoposition pos = await g.GetGeolocationAsync();
+                    Geoposition pos = await g.GetGeopositionAsync();
                     if (geolocator == g) ReportGeoposition(pos);
                 }
                 catch { }
@@ -311,9 +309,9 @@ namespace NuXe
                 double heading = double.NaN;
                 double speed = double.NaN;
                 try { altitude = p.Altitude; } catch { }
-                try { altitudeAccuracy = position.Coordinate.AltitudeAccuracy; } catch { }
-                try { heading = position.Coordinate.Heading; } catch { }
-                try { speed = position.Coordinate.Speed; } catch { }
+                try { altitudeAccuracy = position.Coordinate.AltitudeAccuracy ?? double.NaN; } catch { }
+                try { heading = position.Coordinate.Heading ?? double.NaN; } catch { }
+                try { speed = position.Coordinate.Speed ?? double.NaN; } catch { }
                 Osmosis.lw_geolocation_update(p.Latitude, p.Longitude, position.Coordinate.Accuracy, altitude, altitudeAccuracy, heading, speed);
             }
             catch { }
