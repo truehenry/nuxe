@@ -1,5 +1,25 @@
 # nuXe
 
+nuXe is a lightweight X client for Windows that wraps the official [x.com](https://x.com) website in the installed Microsoft Edge **WebView2 Evergreen Runtime**. It is a native WinUI 3 / .NET 8 app with persistent login sessions, native window controls and Snap Layouts, theme-matched chrome, a signed-in launch overlay, native notifications where supported, and a minimal title bar.
+
+- **Windows client source:** [`windows/`](windows/)
+- **Build, install and feature documentation:** [`windows/README.md`](windows/README.md)
+- **CI workflow:** [`.github/workflows/windows-client.yml`](.github/workflows/windows-client.yml)
+
+The workflow builds a self-contained `win-x64` app, runs the Core unit tests, builds the Inno Setup installer and portable archive, and smoke-tests silent install, app launch with the installed WebView2 Runtime, startup logging and silent uninstall. Built artifacts are attached to the [Windows release](https://github.com/truehenry/nuxe/releases) and uploaded as the `nuXe-Windows-<version>` Actions artifact.
+
+Quick local build from PowerShell on Windows:
+
+```powershell
+./windows/scripts/build.ps1 -Configuration Release -Version 1.0.0
+```
+
+The legacy ARM32 UWP prototype documentation follows below.
+
+---
+
+# nuXe ARM32 UWP prototype
+
 ARM32 UWP prototype for the Lumia 735. One full-screen EdgeHTML WebView opens the original X site over HTTPS. System Back follows WebView history. Cookies and HTTP caching use the platform's normal storage.
 
 Both target Mobile builds lack the WebView hook needed to rewrite X's modern modules before execution. Expect an incomplete or blank page on the phone. See [platform feasibility](docs/feasibility.md) and [X startup observations](docs/x-probe.md).
