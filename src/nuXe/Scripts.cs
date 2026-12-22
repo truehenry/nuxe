@@ -65,7 +65,7 @@ namespace NuXe
   try {
     var mode = " + JsQuote(mode ?? "") + @";
     if (!mode || mode === 'default') return 'font noop';
-    var family = '""Segoe WP"",""Segoe UI"",Arial,sans-serif"';
+    var family = '""Segoe WP"",""Segoe UI"",Arial,sans-serif';
     function ensureStyle() {
       var id = 'nuxe-font-style';
       var st = document.getElementById(id);
