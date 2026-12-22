@@ -85,7 +85,13 @@ jobs:
           if (Test-Path $dataDir) { Remove-Item $dataDir -Recurse -Force -ErrorAction SilentlyContinue }
           $app = Start-Process -FilePath $exe -PassThru
           Start-Sleep -Seconds 12
-          if ($app.HasExited) { throw "nuXe exited early with code $($app.ExitCode)" }
+          if ($app.HasExited) {
+            Get-WinEvent -FilterHashtable @{ LogName = 'Application'; StartTime = (Get-Date).AddMinutes(-3) } -ErrorAction SilentlyContinue |
+              Where-Object { $_.Message -match 'nuXe' } |
+              Select-Object -First 5 |
+              ForEach-Object { Write-Host $_.Message }
+            throw "nuXe exited early with code $($app.ExitCode)"
+          }
           $appLog = Join-Path $dataDir 'logs\nuXe.log'
           if (!(Test-Path $appLog)) { throw 'nuXe did not write a startup log.' }
           Get-Content $appLog
