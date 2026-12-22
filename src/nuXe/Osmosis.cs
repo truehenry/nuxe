@@ -146,6 +146,12 @@ namespace NuXe
         public static extern void lw_trace_enable(int enabled);
 
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void lw_memory_report();
+
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
+        public static extern void lw_command([MarshalAs(UnmanagedType.LPStr)] string command);
+
+        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern IntPtr lw_view_create(IntPtr swapChainPanel, int width, int height, float deviceScale);
 
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]

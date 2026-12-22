@@ -68,9 +68,15 @@ namespace NuXe
       var path = location.pathname || '';
       if (pathIsLogin(path)) return true;
       if (path === '/' || path === '') {
-        return !!(document.querySelector('a[href=\'/login\']') ||
-          document.querySelector('[data-testid=\'loginButton\']') ||
-          document.querySelector('[data-testid=\'signupButton\']'));
+        if (document.querySelector('a[href=\'/login\'], a[href*=\'/i/flow/login\']') ||
+            document.querySelector('[data-testid=\'loginButton\'], [data-testid=\'signupButton\']')) return true;
+        var els = document.querySelectorAll('a, button');
+        for (var i = 0; i < els.length; i++) {
+          var el = els[i];
+          var t = ((el.innerText || el.textContent || '') + ' ' + (el.getAttribute('aria-label') || '') + ' ' + (el.getAttribute('data-testid') || '')).toLowerCase();
+          if (t.indexOf('sign in') >= 0 || t.indexOf('log in') >= 0 || t.indexOf('login') >= 0 ||
+              t.indexOf('sign up') >= 0 || t.indexOf('create account') >= 0) return true;
+        }
       }
       return false;
     }
@@ -100,6 +106,42 @@ namespace NuXe
   } catch (e) {
     return JSON.stringify({ error: String(e) });
   }
+})()
+";
+
+        public const string Diag = @"
+(function(){
+  try {
+    function txt(el){ return ((el && (el.innerText || el.textContent)) || '').replace(/\s+/g, ' ').trim(); }
+    var out = {};
+    out.title = document.title || '';
+    out.href = location.href;
+    out.text = txt(document.body).slice(0, 500);
+    var controls = [];
+    var els = document.querySelectorAll('a[href],button,[role=button]');
+    for (var i = 0; i < els.length && controls.length < 20; i++) {
+      var e = els[i];
+      controls.push({ tag: e.tagName, tid: e.getAttribute('data-testid') || '', href: e.getAttribute('href') || '',
+        aria: e.getAttribute('aria-label') || '', text: txt(e).slice(0, 40) });
+    }
+    out.controls = controls;
+    var vids = document.querySelectorAll('video');
+    out.videos = vids.length;
+    var vinfo = [];
+    for (var v = 0; v < vids.length; v++) {
+      var vd = vids[v];
+      vinfo.push({ src: (vd.currentSrc || vd.src || '').slice(0, 100), paused: vd.paused,
+        rs: vd.readyState, loop: vd.loop, t: vd.currentTime });
+    }
+    out.videoInfo = vinfo;
+    out.canvases = document.querySelectorAll('canvas').length;
+    out.svgs = document.querySelectorAll('svg').length;
+    try { out.animations = document.getAnimations ? document.getAnimations().length : -1; } catch (e) { out.animations = -2; }
+    out.bodyChildren = document.body ? document.body.children.length : 0;
+    var vp = document.querySelector('meta[name=viewport]');
+    out.viewport = vp ? vp.getAttribute('content') : '';
+    return JSON.stringify(out);
+  } catch (e) { return JSON.stringify({ error: String(e) }); }
 })()
 ";
 

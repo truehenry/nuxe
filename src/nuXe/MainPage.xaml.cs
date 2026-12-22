@@ -2,6 +2,7 @@ using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
@@ -40,6 +41,7 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
+        const int ScriptDiagBase = 500;
         const int ScriptProbeBase = 1000;
 
         internal static MainPage Current;
@@ -67,6 +69,8 @@ namespace NuXe
             public bool Ready;
             public bool NativeSplash;
             public DateTime ResizeAt = DateTime.MinValue;
+            public DateTime DiagAt = DateTime.MinValue;
+            public int DiagCount;
             public string FirstFrameUrl;
             public bool AuthFlow;
         }
@@ -130,6 +134,9 @@ namespace NuXe
         string lastProbeLog = "";
         int traceLogged;
         int consoleLogged;
+        DateTime engineStartedAt = DateTime.MinValue;
+        DateTime lastHeartbeat = DateTime.MinValue;
+        DateTime lastMemReport = DateTime.MinValue;
 
         const string SettingSignedIn = "likelySignedIn";
         const string SettingBackground = "lastBackground";
@@ -556,6 +563,16 @@ namespace NuXe
                     StorageFolder local = ApplicationData.Current.LocalFolder;
                     StorageFolder cache = await local.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
                     string downloadPath = await PrepareDownloadFolder(local);
+                    try
+                    {
+                        string bytecodeDir = Path.Combine(cache.Path, "WebKitCache", "JSBytecode");
+                        if (Directory.Exists(bytecodeDir))
+                        {
+                            Directory.Delete(bytecodeDir, true);
+                            Log.Write("engine", "removed old JS bytecode cache");
+                        }
+                    }
+                    catch (Exception ex) { Log.Write("engine", "JS bytecode cache cleanup failed: " + ex.Message); }
 
                     engineCallback = OnEngineEvent;
                     var config = new Osmosis.Config
@@ -581,8 +598,11 @@ namespace NuXe
                     }
                     Osmosis.Initialized = true;
                     initialised = true;
+                    engineStartedAt = DateTime.UtcNow;
                     try { Osmosis.lw_trace_enable(1); Log.Write("engine", "trace enabled"); }
                     catch (Exception ex) { Log.Error("engine", "trace enable", ex); }
+                    try { Osmosis.lw_command("bytecode"); Log.Write("engine", "bytecode cache disabled"); }
+                    catch (Exception ex) { Log.Error("engine", "bytecode command", ex); }
                 }
 
                 double w = Math.Max(1.0, Surface.ActualWidth);
@@ -773,6 +793,29 @@ namespace NuXe
                 if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
 
                 DateTime now = DateTime.UtcNow;
+                if ((now - lastHeartbeat).TotalMilliseconds >= 1000)
+                {
+                    lastHeartbeat = now;
+                    try
+                    {
+                        double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
+                        double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
+                        double age = engineStartedAt == DateTime.MinValue ? 0 : (now - engineStartedAt).TotalSeconds;
+                        if (age < 45 || ((int)age % 10) == 0)
+                        {
+                            Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
+                                " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
+                                " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
+                        }
+                    }
+                    catch { }
+                }
+                if (engineStartedAt != DateTime.MinValue && (now - lastMemReport).TotalMilliseconds >= 2500 &&
+                    (now - engineStartedAt).TotalSeconds < 60)
+                {
+                    lastMemReport = now;
+                    try { Osmosis.lw_memory_report(); } catch { }
+                }
                 if ((now - lastThemeCheck).TotalMilliseconds >= 1500)
                 {
                     lastThemeCheck = now;
@@ -797,6 +840,12 @@ namespace NuXe
                     {
                         host.NextProbeAt = now.AddMilliseconds(450);
                         SendProbe(host);
+                    }
+                    if (!host.IsPopup && host.DiagAt != DateTime.MinValue && now >= host.DiagAt && host.DiagCount < 4)
+                    {
+                        host.DiagCount++;
+                        host.DiagAt = now.AddSeconds(host.DiagCount == 1 ? 4 : 8);
+                        try { Osmosis.lw_view_run_script(host.View, ScriptDiagBase + host.DiagCount, Scripts.Diag); } catch { }
                     }
                 }
             }
@@ -951,6 +1000,10 @@ namespace NuXe
                     {
                         HandleProbeResult(host, ev);
                     }
+                    else if (host != null && ev.Id >= ScriptDiagBase && ev.Id < ScriptDiagBase + 100)
+                    {
+                        Log.Write("diag", "id=" + ev.Id + " status=" + ev.Number + " " + Log.Trim(ev.Text, 1200));
+                    }
                     break;
                 case Osmosis.LW_EVENT_DIALOG:
                     if (host != null) HandleDialog(host, ev);
@@ -1007,7 +1060,7 @@ namespace NuXe
                     }
                     break;
                 case Osmosis.LW_EVENT_TRACE:
-                    if (Interlocked.Increment(ref traceLogged) <= 400)
+                    if (Interlocked.Increment(ref traceLogged) <= 1500)
                     {
                         Log.Write("trace", Log.Trim(ev.Text, 400));
                     }
@@ -1051,6 +1104,8 @@ namespace NuXe
                 host.Failed = false;
                 host.ProbeId = 0;
                 host.NeedProbe = false;
+                host.DiagAt = DateTime.MinValue;
+                host.DiagCount = 0;
                 if (host == main)
                 {
                     ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -1084,6 +1139,8 @@ namespace NuXe
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
                     host.NeedProbe = true;
                     host.NextProbeAt = DateTime.UtcNow;
+                    host.DiagAt = DateTime.UtcNow.AddSeconds(2);
+                    host.DiagCount = 0;
                     if (splashActive && !splashRevealing && !revealFading && !likelySignedIn)
                     {
                         splashFinishedAt = DateTime.UtcNow;
