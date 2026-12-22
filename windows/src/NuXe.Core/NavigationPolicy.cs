@@ -78,7 +78,7 @@ public static class NavigationPolicy
             return NavigationKind.UnsupportedScheme;
         }
 
-        if (uri.Scheme.Equals(Uri.UriSchemeAbout, StringComparison.OrdinalIgnoreCase))
+        if (uri.Scheme.Equals("about", StringComparison.OrdinalIgnoreCase))
         {
             return uri.OriginalString.Equals("about:blank", StringComparison.OrdinalIgnoreCase)
                 ? NavigationKind.Ignore
