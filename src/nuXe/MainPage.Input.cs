@@ -21,6 +21,7 @@ namespace NuXe
         DateTime inputScrollUntil = DateTime.MinValue;
         DateTime nextInputScrollAt = DateTime.MinValue;
         bool inputPaneSetup;
+        int fieldEpoch;
 
         // X's pages often blur and refocus the same input within one tap (React/JetFuel
         // re-renders, label forwarding the click). Hiding the hidden TextBox immediately on
@@ -118,6 +119,7 @@ namespace NuXe
         void HandleFieldFocus(ViewHost host, EngineEvent ev)
         {
             if (host == null || host.View == IntPtr.Zero) return;
+            fieldEpoch++;
             if (inputHost != null && inputHost != host && engineFieldFocused && inputHost.View != IntPtr.Zero)
             {
                 try { Osmosis.lw_text_blur(inputHost.View); } catch { }
@@ -226,6 +228,7 @@ namespace NuXe
             if (now >= nextInputScrollAt && inputHost != null && inputHost.View != IntPtr.Zero)
             {
                 nextInputScrollAt = now.AddMilliseconds(350);
+                if (!DebugConfig.EnableScroll) return;
                 try { Osmosis.lw_view_run_script(inputHost.View, ScriptScroll, Scripts.ScrollActive); } catch { }
             }
         }
@@ -304,17 +307,41 @@ namespace NuXe
                 return;
             }
             if (!engineFieldFocused) return;
-            Log.Write("input", "hidden lostfocus -> blur engine field");
-            engineFieldFocused = false;
-            hideInputAt = DateTime.MinValue;
-            if (inputHost != null && inputHost.View != IntPtr.Zero)
+            // Tapping the page (for example X's Continue button) makes the hidden
+            // TextBox lose focus even though X's field is still focused and the
+            // keyboard is still open. Blurring the engine field here cancelled the
+            // user's tap, so instead keep the engine field and refocus the hidden
+            // input after a short delay unless X itself blurred the field, the user
+            // dismissed the keyboard, or we hid it programmatically.
+            Log.Write("input", "hidden lostfocus while engine field focused -> schedule refocus");
+            var ignored = RefocusHiddenInputAsync(fieldEpoch);
+        }
+
+        async Task RefocusHiddenInputAsync(int epoch)
+        {
+            try
             {
-                try { Osmosis.lw_text_blur(inputHost.View); } catch { }
+                await Task.Delay(140);
+                if (!engineFieldFocused || epoch != fieldEpoch) return;
+                if (HiddenInput.FocusState != FocusState.Unfocused) return;
+                if (!HiddenInput.IsEnabled) return;
+                double sinceHide = (DateTime.UtcNow - programmaticHideAt).TotalMilliseconds;
+                if (sinceHide >= 0 && sinceHide < ProgrammaticHideWindowMs && programmaticHides > 0) return;
+                bool paneVisible = true;
+                try { paneVisible = InputPane.GetForCurrentView().Visible; } catch { }
+                if (!paneVisible) return;
+                suppressBlurNotify = true;
+                bool ok = false;
+                try { ok = HiddenInput.Focus(FocusState.Programmatic); } catch (Exception ex) { Log.Error("input", "refocus", ex); }
+                suppressBlurNotify = false;
+                Log.Write("input", "refocus after lostfocus ok=" + ok + " state=" + HiddenInput.FocusState);
             }
+            catch { }
         }
 
         void BlurInput()
         {
+            fieldEpoch++;
             hideInputAt = DateTime.MinValue;
             if (inputHost != null && inputHost.View != IntPtr.Zero && engineFieldFocused)
             {
