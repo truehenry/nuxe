@@ -77,10 +77,14 @@ namespace NuXe
             string url = ConfigUrl + "?t=" + DateTime.UtcNow.Ticks.ToString();
             try
             {
-                var http = new HttpClient();
+                var filter = new Windows.Web.Http.Filters.HttpBaseProtocolFilter();
+                filter.UseProxy = false;
+                filter.CacheControl.ReadBehavior = Windows.Web.Http.Filters.HttpCacheReadBehavior.NoCache;
+                var http = new HttpClient(filter);
                 var cts = new CancellationTokenSource();
-                cts.CancelAfter(800);
+                cts.CancelAfter(3000);
                 string text = await http.GetStringAsync(new Uri(url)).AsTask(cts.Token);
+                try { http.Dispose(); } catch { }
                 Log.Immediate("cfg", "fetched " + url + " bytes=" + (text == null ? 0 : text.Length));
                 var o = JsonObject.Parse(text);
                 StartUrl = GetString(o, "startUrl", StartUrl);
@@ -99,7 +103,7 @@ namespace NuXe
             }
             catch (Exception ex)
             {
-                Log.Immediate("cfg", "fetch failed: " + ex.GetType().Name + ": " + ex.Message);
+                Log.Immediate("cfg", "fetch failed: " + ex.GetType().Name + ": " + ex.Message + " hr=" + ex.HResult + (ex.InnerException != null ? " inner=" + ex.InnerException.GetType().Name + ":" + ex.InnerException.Message : ""));
             }
             Log.Immediate("cfg", "startUrl=" + (string.IsNullOrEmpty(StartUrl) ? "(default)" : StartUrl) +
                 " diag=" + EnableDiag + " theme=" + EnableTheme + " viewport=" + EnableViewport +
