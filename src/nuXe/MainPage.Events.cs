@@ -663,15 +663,18 @@ namespace NuXe
         void HandleNewWindow(ViewHost opener, EngineEvent ev)
         {
             string url = ev.Text ?? "";
+            Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")) + " url=" + Log.Trim(url, 400));
             if (ev.Number == 0)
             {
                 if (string.IsNullOrEmpty(url)) return;
                 if (IsXDomainUrl(url))
                 {
-                    try { Osmosis.lw_view_load_url(opener.View, url); } catch { }
+                    Log.Write("window", "same-view x url");
+                    try { Osmosis.lw_view_load_url(opener.View, url); } catch (Exception ex) { Log.Error("window", "same-view load", ex); }
                 }
                 else
                 {
+                    Log.Write("window", "external url");
                     OpenExternalUrl(url);
                 }
                 return;
@@ -681,7 +684,11 @@ namespace NuXe
 
         void CreatePopup(ViewHost opener, int requestId, string url)
         {
-            if (opener == null || opener.View == IntPtr.Zero) return;
+            if (opener == null || opener.View == IntPtr.Zero)
+            {
+                Log.Write("window", "popup requested without opener");
+                return;
+            }
             double w = Root.ActualWidth > 1 ? Root.ActualWidth : Window.Current.Bounds.Width;
             double h = Root.ActualHeight > 1 ? Root.ActualHeight : Window.Current.Bounds.Height;
 
@@ -706,6 +713,7 @@ namespace NuXe
             {
                 Marshal.Release(panelPtr);
             }
+            Log.Write("window", "popup reply view=" + view + " size=" + Math.Round(w) + "x" + Math.Round(h) + " url=" + Log.Trim(url, 300));
             if (view == IntPtr.Zero)
             {
                 try { PopupLayer.Children.Remove(overlay); } catch { }
@@ -744,6 +752,7 @@ namespace NuXe
         void ClosePopup(ViewHost host)
         {
             if (host == null || !host.IsPopup) return;
+            Log.Write("window", "close popup view=" + host.View + " authFlow=" + host.AuthFlow);
             if (!popups.Remove(host)) return;
             if (inputHost == host)
             {
@@ -796,9 +805,13 @@ namespace NuXe
                 {
                     // Keep custom app schemes contained to the platform launcher only.
                 }
-                await Launcher.LaunchUriAsync(uri);
+                bool ok = await Launcher.LaunchUriAsync(uri);
+                Log.Write("window", "external launch " + Log.Trim(url, 300) + " ok=" + ok);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log.Error("window", "external launch " + Log.Trim(url, 300), ex);
+            }
         }
     }
 }

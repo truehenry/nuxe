@@ -122,6 +122,10 @@ namespace NuXe
         bool networkOnline = true;
         Guid lastNetworkAdapter = Guid.Empty;
         DateTime lastNetworkCheck = DateTime.MinValue;
+        int safariRewriteCount;
+        string lastProbeLog = "";
+        int traceLogged;
+        int consoleLogged;
 
         const string SettingSignedIn = "likelySignedIn";
         const string SettingBackground = "lastBackground";
@@ -144,6 +148,27 @@ namespace NuXe
                 SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
             }
             catch { }
+            Log.Write("ui", "MainPage constructed signedInHint=" + likelySignedIn + " bg=" + splashBackground + " dark=" + currentDark);
+        }
+
+        internal static bool ReportFatal(Exception ex, string message)
+        {
+            try
+            {
+                MainPage page = Current;
+                if (page == null) return false;
+                page.uiActions.Enqueue(() =>
+                {
+                    try
+                    {
+                        page.EndSplashImmediate();
+                        page.ShowLoadError("nuXe hit an error", string.IsNullOrEmpty(message) ? "An unexpected error occurred." : message);
+                    }
+                    catch (Exception uiEx) { Log.Error("crash", "failed to show fatal error", uiEx); }
+                });
+                return true;
+            }
+            catch { return false; }
         }
 
         internal static void NotifyResumed()
@@ -321,6 +346,7 @@ namespace NuXe
 
         void EndSplashImmediate()
         {
+            if (splashActive) Log.Write("splash", "end immediate");
             splashActive = false;
             splashRevealing = false;
             revealFading = false;
@@ -334,6 +360,7 @@ namespace NuXe
         void BeginSplashFadeOut(double milliseconds)
         {
             if (!splashActive) return;
+            Log.Write("splash", "fade out ms=" + milliseconds);
             splashRevealing = false;
             revealFading = true;
             fadeStart = DateTime.UtcNow;
@@ -347,6 +374,7 @@ namespace NuXe
         void BeginRevealMask()
         {
             if (!splashActive || splashRevealing) return;
+            Log.Write("splash", "reveal mask start");
             splashRevealing = true;
             revealFading = false;
             revealStart = DateTime.UtcNow;
@@ -429,16 +457,23 @@ namespace NuXe
         async void OnPageLoaded(object sender, RoutedEventArgs e)
         {
             pageLoaded = true;
-            ShowSplashInitial();
-            ApplySystemUi();
-            SetupNetwork();
-            SetupMemory();
+            Log.Write("ui", "PageLoaded root=" + Root.ActualWidth + "x" + Root.ActualHeight + " surface=" + Surface.ActualWidth + "x" + Surface.ActualHeight);
+            try
+            {
+                ShowSplashInitial();
+                ApplySystemUi();
+                SetupNetwork();
+                SetupMemory();
+            }
+            catch (Exception ex) { Log.Error("ui", "OnPageLoaded setup", ex); }
             await StartEngineAsync();
+            Log.Flush();
         }
 
         void OnPageUnloaded(object sender, RoutedEventArgs e)
         {
             pageLoaded = false;
+            Log.Write("ui", "PageUnloaded");
         }
 
         void ApplySystemUi()
@@ -504,6 +539,7 @@ namespace NuXe
 
                 displayScale = GetDisplayScale();
                 SetupInputPane();
+                Log.Write("engine", "start surface=" + Surface.ActualWidth + "x" + Surface.ActualHeight + " scale=" + displayScale + " initialized=" + Osmosis.Initialized);
 
                 if (!Osmosis.Initialized)
                 {
@@ -531,13 +567,18 @@ namespace NuXe
                         KeepSessionCookies = 1
                     };
 
+                    Log.Write("engine", "lw_init runtime=" + runtime.Id.Name + " " + runtime.Id.Version.Major + "." + runtime.Id.Version.Minor + "." + runtime.Id.Version.Build + "." + runtime.Id.Version.Revision +
+                        " resources=" + config.Resources + " data=" + config.Data + " cache=" + config.Cache + " downloads=" + config.Downloads + " memLimit=" + config.MemoryLimit);
                     int code = Osmosis.lw_init(ref config);
+                    Log.Immediate("engine", "lw_init code=" + code);
                     if (code != 0)
                     {
                         throw new Exception("WebKit runtime failed to initialise (code " + code + ").");
                     }
                     Osmosis.Initialized = true;
                     initialised = true;
+                    try { Osmosis.lw_trace_enable(1); Log.Write("engine", "trace enabled"); }
+                    catch (Exception ex) { Log.Error("engine", "trace enable", ex); }
                 }
 
                 double w = Math.Max(1.0, Surface.ActualWidth);
@@ -552,6 +593,7 @@ namespace NuXe
                 {
                     Marshal.Release(panel);
                 }
+                Log.Write("engine", "lw_view_create ptr=" + view + " size=" + Math.Max(1, (int)Math.Round(w)) + "x" + Math.Max(1, (int)Math.Round(h)) + " scale=" + displayScale);
                 if (view == IntPtr.Zero) throw new Exception("The browser surface could not be created.");
 
                 main = new ViewHost
@@ -566,11 +608,13 @@ namespace NuXe
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
                 Osmosis.lw_view_set_visible(view, 1);
                 Osmosis.lw_view_load_url(view, HomeUrl);
+                Log.Immediate("engine", "load_url " + HomeUrl + " ua=" + MobileUserAgent);
                 initialising = false;
             }
             catch (Exception ex)
             {
                 initialising = false;
+                Log.Immediate("engine", "start failed: " + ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace);
                 ShowLoadError("nuXe could not start.", ex.Message);
             }
         }
@@ -700,49 +744,65 @@ namespace NuXe
         void TimerTick(object sender, object e)
         {
             if (!pageLoaded && !initialised) return;
-            EngineEvent ev;
-            while (engineEvents.TryDequeue(out ev))
+            try
             {
-                try { DispatchEngineEvent(ev); }
-                catch { }
-            }
-            Action action;
-            while (uiActions.TryDequeue(out action))
-            {
-                try { action(); }
-                catch { }
-            }
-
-            TickSplash();
-            SyncHiddenInputFromUi();
-            if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
-
-            DateTime now = DateTime.UtcNow;
-            if ((now - lastThemeCheck).TotalMilliseconds >= 1500)
-            {
-                lastThemeCheck = now;
-                CheckSystemTheme();
-            }
-            if ((now - lastNetworkCheck).TotalMilliseconds >= 4000)
-            {
-                lastNetworkCheck = now;
-                RefreshNetworkIfNeeded();
-            }
-
-            List<ViewHost> all = new List<ViewHost>(hosts.Values);
-            foreach (var host in all)
-            {
-                if (host.View == IntPtr.Zero) continue;
-                if (host.ResizeAt != DateTime.MinValue && now >= host.ResizeAt)
+                EngineEvent ev;
+                while (engineEvents.TryDequeue(out ev))
                 {
-                    host.ResizeAt = DateTime.MinValue;
-                    ResizeHost(host);
+                    try { DispatchEngineEvent(ev); }
+                    catch (Exception ex) { Log.Error("engine", "dispatch event type=" + ev.Type + " id=" + ev.Id, ex); }
                 }
-                if (!host.IsPopup && host.NeedProbe && now >= host.NextProbeAt)
+                Action action;
+                while (uiActions.TryDequeue(out action))
                 {
-                    host.NextProbeAt = now.AddMilliseconds(450);
-                    SendProbe(host);
+                    try { action(); }
+                    catch (Exception ex) { Log.Error("ui", "ui action", ex); }
                 }
+
+                try { TickSplash(); }
+                catch (Exception ex)
+                {
+                    Log.Immediate("splash", "TickSplash failed, ending splash: " + ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace);
+                    try { EndSplashImmediate(); } catch { }
+                }
+                try { SyncHiddenInputFromUi(); } catch (Exception ex) { Log.Error("input", "SyncHiddenInputFromUi", ex); }
+                if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
+
+                DateTime now = DateTime.UtcNow;
+                if ((now - lastThemeCheck).TotalMilliseconds >= 1500)
+                {
+                    lastThemeCheck = now;
+                    try { CheckSystemTheme(); } catch (Exception ex) { Log.Error("theme", "CheckSystemTheme", ex); }
+                }
+                if ((now - lastNetworkCheck).TotalMilliseconds >= 4000)
+                {
+                    lastNetworkCheck = now;
+                    try { RefreshNetworkIfNeeded(); } catch (Exception ex) { Log.Error("network", "RefreshNetworkIfNeeded", ex); }
+                }
+
+                List<ViewHost> all = new List<ViewHost>(hosts.Values);
+                foreach (var host in all)
+                {
+                    if (host.View == IntPtr.Zero) continue;
+                    if (host.ResizeAt != DateTime.MinValue && now >= host.ResizeAt)
+                    {
+                        host.ResizeAt = DateTime.MinValue;
+                        ResizeHost(host);
+                    }
+                    if (!host.IsPopup && host.NeedProbe && now >= host.NextProbeAt)
+                    {
+                        host.NextProbeAt = now.AddMilliseconds(450);
+                        SendProbe(host);
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                Log.Error("timer", "TimerTick", ex);
+            }
+            finally
+            {
+                Log.Flush();
             }
         }
 
@@ -836,7 +896,10 @@ namespace NuXe
                 }
                 engineEvents.Enqueue(copy);
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log.Error("engine", "OnEngineEvent", ex);
+            }
         }
 
         void DispatchEngineEvent(EngineEvent ev)
@@ -854,6 +917,7 @@ namespace NuXe
                     {
                         host.Url = ev.Text;
                         if (host.IsPopup && LooksLikeAuthUrl(ev.Text)) host.AuthFlow = true;
+                        Log.Write("nav", (host.IsPopup ? "popup" : "main") + " url=" + ev.Text);
                     }
                     break;
                 case Osmosis.LW_EVENT_HISTORY:
@@ -932,9 +996,23 @@ namespace NuXe
                     if (host != null) ClosePopup(host);
                     break;
                 case Osmosis.LW_EVENT_CONSOLE:
+                    if (Interlocked.Increment(ref consoleLogged) <= 300)
+                    {
+                        Log.Write("console", "level=" + ev.Number + " " + Log.Trim(ev.Text, 600) +
+                            (string.IsNullOrEmpty(ev.Text2) ? "" : " @" + Log.Trim(ev.Text2, 200)));
+                    }
+                    break;
                 case Osmosis.LW_EVENT_TRACE:
+                    if (Interlocked.Increment(ref traceLogged) <= 400)
+                    {
+                        Log.Write("trace", Log.Trim(ev.Text, 400));
+                    }
+                    break;
                 case Osmosis.LW_EVENT_FIND_RESULT:
+                    break;
                 case Osmosis.LW_EVENT_TITLE:
+                    if (host != null) Log.Write("nav", (host.IsPopup ? "popup" : "main") + " title=" + Log.Trim(ev.Text, 200));
+                    break;
                 case Osmosis.LW_EVENT_PROGRESS:
                     break;
             }
@@ -949,8 +1027,19 @@ namespace NuXe
 
         void HandleLoadState(ViewHost host, EngineEvent ev)
         {
-            if (host == null) return;
+            if (host == null)
+            {
+                Log.Write("nav", "load state " + ev.Number + " for unknown view");
+                return;
+            }
             int state = (int)ev.Number;
+            string stateName = state == Osmosis.LW_LOAD_STARTED ? "STARTED" :
+                state == Osmosis.LW_LOAD_COMMITTED ? "COMMITTED" :
+                state == Osmosis.LW_LOAD_FINISHED ? "FINISHED" :
+                state == Osmosis.LW_LOAD_FAILED ? "FAILED" : ("?" + state);
+            Log.Write("nav", (host.IsPopup ? "popup" : "main") + " load=" + stateName +
+                " url=" + host.Url +
+                (state == Osmosis.LW_LOAD_FAILED ? " error=[" + Log.Trim(ev.Text, 300) + "] failedUrl=[" + Log.Trim(ev.Text2, 300) + "]" : ""));
             if (state == Osmosis.LW_LOAD_STARTED)
             {
                 host.Committed = false;
@@ -1006,6 +1095,7 @@ namespace NuXe
                 {
                     EndSplashImmediate();
                     ShowLoadError("Can't load X", string.IsNullOrEmpty(ev.Text) ? "Check your connection and try again." : "Check your connection and try again.");
+                    Log.Immediate("nav", "show error overlay: " + Log.Trim(ev.Text, 300) + " url=" + Log.Trim(ev.Text2, 300));
                 }
                 else if (host.IsPopup)
                 {
@@ -1102,6 +1192,7 @@ namespace NuXe
         {
             if (ev.Number != 0)
             {
+                Log.Write("probe", "script error: " + Log.Trim(ev.Text, 500));
                 return;
             }
             try
@@ -1117,6 +1208,16 @@ namespace NuXe
                 host.Ready = ready;
                 host.NativeSplash = nativeSplash;
                 host.SignedOut = signedOut;
+
+                string summary = path + " ready=" + ready + " signedOut=" + signedOut + " nativeSplash=" + nativeSplash +
+                    " dark=" + dark + " bg=" + bg + " rs=" + GetString(obj, "readyState") +
+                    " href=" + GetString(obj, "href");
+                if (summary != lastProbeLog)
+                {
+                    lastProbeLog = summary;
+                    Log.Write("probe", summary + " finished=" + host.Finished + " splash=" + splashActive +
+                        " revealing=" + splashRevealing + " fading=" + revealFading + " likelySignedIn=" + likelySignedIn);
+                }
 
                 if (IsHexColor(bg) && host == main && !IsNearNeutral(bg))
                 {
@@ -1197,12 +1298,17 @@ namespace NuXe
                     // Keep probing for a few seconds, then let the page show rather than hiding behind the splash.
                     if ((DateTime.UtcNow - splashStart).TotalSeconds > 10)
                     {
+                        Log.Write("probe", "reveal after 10s timeout");
                         BeginRevealMask();
                         host.NeedProbe = false;
                     }
                 }
             }
-            catch { }
+            catch (Exception ex)
+            {
+                Log.Error("probe", "HandleProbeResult", ex);
+                Log.Write("probe", "raw=[" + Log.Trim(ev.Text, 500) + "]");
+            }
         }
 
         static bool GetBool(Windows.Data.Json.JsonObject o, string key)

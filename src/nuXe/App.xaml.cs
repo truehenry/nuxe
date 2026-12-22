@@ -19,12 +19,55 @@ namespace NuXe
         public App()
         {
             InitializeComponent();
+            Log.Init();
+            UnhandledException += OnUnhandledException;
+            try { AppDomain.CurrentDomain.UnhandledException += OnDomainUnhandledException; } catch { }
             Suspending += OnSuspending;
             Resuming += OnResuming;
+            try
+            {
+                var v = Package.Current.Id.Version;
+                Log.Immediate("app", "start version=" + v.Major + "." + v.Minor + "." + v.Build + "." + v.Revision +
+                    " os=" + Environment.OSVersion.VersionString + " log=" + Log.FilePath);
+            }
+            catch { }
+        }
+
+        void OnUnhandledException(object sender, Windows.UI.Xaml.UnhandledExceptionEventArgs e)
+        {
+            string details = "UnhandledException message=" + (e.Message ?? "");
+            if (e.Exception != null)
+            {
+                details += "\r\n" + e.Exception.GetType().FullName + ": " + e.Exception.Message + "\r\n" + e.Exception.StackTrace;
+                if (e.Exception.InnerException != null)
+                {
+                    details += "\r\ninner: " + e.Exception.InnerException.GetType().FullName + ": " + e.Exception.InnerException.Message + "\r\n" + e.Exception.InnerException.StackTrace;
+                }
+            }
+            Log.Immediate("crash", details);
+            try
+            {
+                if (MainPage.ReportFatal(e.Exception, e.Message))
+                {
+                    e.Handled = true;
+                }
+            }
+            catch { }
+        }
+
+        void OnDomainUnhandledException(object sender, System.UnhandledExceptionEventArgs e)
+        {
+            try
+            {
+                var ex = e.ExceptionObject as Exception;
+                Log.Immediate("crash", "AppDomain unhandled: " + (ex != null ? ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace : (e.ExceptionObject == null ? "null" : e.ExceptionObject.ToString())));
+            }
+            catch { }
         }
 
         protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
+            try { Log.Write("app", "OnLaunched prelaunch=" + e.PrelaunchActivated + " args=[" + Log.Trim(e.Arguments, 200) + "]"); } catch { }
             if (e.PrelaunchActivated)
             {
                 return;
@@ -42,6 +85,7 @@ namespace NuXe
                 frame.Navigate(typeof(MainPage));
             }
             window.Activate();
+            Log.Flush();
         }
 
         static void OnSuspendDone(IntPtr context)
@@ -64,9 +108,11 @@ namespace NuXe
 
         void OnSuspending(object sender, SuspendingEventArgs e)
         {
+            Log.Write("app", "suspending");
             SuspendingDeferral deferral = e.SuspendingOperation.GetDeferral();
             if (!Osmosis.Initialized)
             {
+                Log.Flush();
                 deferral.Complete();
                 return;
             }
@@ -74,6 +120,7 @@ namespace NuXe
             suspendDeferral = deferral;
             suspendCompleted = 0;
             try { MainPage.NotifySuspending(); } catch { }
+            Log.Flush();
             try
             {
                 IntPtr callback = Marshal.GetFunctionPointerForDelegate(SuspendDone);
@@ -91,9 +138,10 @@ namespace NuXe
 
         void OnResuming(object sender, object e)
         {
+            Log.Write("app", "resuming");
             if (Osmosis.Initialized)
             {
-                try { Osmosis.lw_resume(); } catch { }
+                try { Osmosis.lw_resume(); } catch (Exception ex) { Log.Error("app", "lw_resume", ex); }
             }
             MainPage.NotifyResumed();
         }

@@ -51,6 +51,7 @@
       <DependentUpon>MainPage.xaml</DependentUpon>
     </Compile>
     <Compile Include="InputController.cs" />
+    <Compile Include="Log.cs" />
     <Compile Include="Osmosis.cs" />
     <Compile Include="Scripts.cs" />
     <AppxManifest Include="Package.appxmanifest">
