@@ -31,7 +31,11 @@ namespace NuXe
     public sealed partial class MainPage : Page
     {
         const string HomeUrl = "https://x.com/";
-        const string MobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.4 Mobile/15E148 Safari/604.1";
+        // X's logged-out iOS page treats a Safari 17+ user agent without Safari-only
+        // JS globals as an in-app webview and redirects to the iOS x-safari-https
+        // scheme, which this engine cannot open. Reporting a genuine iOS 16.6 Safari
+        // keeps X on its normal web page.
+        const string MobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1";
 
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
@@ -1088,6 +1092,24 @@ namespace NuXe
             }
             else if (state == Osmosis.LW_LOAD_FAILED)
             {
+                string failedUrl = ev.Text2 ?? "";
+                if (failedUrl.StartsWith("x-safari-", StringComparison.OrdinalIgnoreCase) && safariRewriteCount < 4)
+                {
+                    string rewritten = failedUrl.Substring("x-safari-".Length);
+                    Uri uri;
+                    if (Uri.TryCreate(rewritten, UriKind.Absolute, out uri) &&
+                        (uri.Scheme == "http" || uri.Scheme == "https"))
+                    {
+                        safariRewriteCount++;
+                        Log.Immediate("nav", "rewriting unsupported x-safari url to " + Log.Trim(rewritten, 300));
+                        host.Failed = false;
+                        host.Finished = false;
+                        host.NeedProbe = true;
+                        host.NextProbeAt = DateTime.UtcNow;
+                        Osmosis.lw_view_load_url(host.View, rewritten);
+                        return;
+                    }
+                }
                 host.Finished = true;
                 host.Failed = true;
                 host.NeedProbe = false;
