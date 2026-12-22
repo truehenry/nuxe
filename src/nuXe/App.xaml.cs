@@ -1,9 +1,9 @@
 using System;
+using System.Runtime.InteropServices;
+using System.Threading;
+using System.Threading.Tasks;
+using Windows.ApplicationModel;
 using Windows.ApplicationModel.Activation;
-using Windows.Foundation.Diagnostics;
-using Windows.System;
-using Windows.UI.Core;
-using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
 using Windows.UI.Xaml.Controls;
 
@@ -11,68 +11,88 @@ namespace NuXe
 {
     sealed partial class App : Application
     {
-        private static readonly Uri Home = new Uri("https://x.com/");
-        private readonly LoggingChannel diagnostics = new LoggingChannel("nuXe");
-        private WebView browser;
+        static readonly Osmosis.SuspendedCallback SuspendDone = OnSuspendDone;
+        static Deferral suspendDeferral;
+        static int suspendCompleted;
 
         public App()
         {
             InitializeComponent();
-            MemoryManager.AppMemoryUsageIncreased += OnMemoryUsageIncreased;
         }
 
-        protected override void OnLaunched(LaunchActivatedEventArgs args)
+        protected override void OnLaunched(LaunchActivatedEventArgs e)
         {
-            if (args.PrelaunchActivated)
+            if (e.PrelaunchActivated)
             {
                 return;
             }
 
             var window = Window.Current;
-            if (browser != null)
+            var frame = window.Content as Frame;
+            if (frame == null)
             {
-                window.Activate();
+                frame = new Frame();
+                window.Content = frame;
+            }
+            if (frame.Content == null)
+            {
+                frame.Navigate(typeof(MainPage));
+            }
+            window.Activate();
+        }
+
+        static void OnSuspendDone(IntPtr context)
+        {
+            CompleteSuspendDeferral();
+        }
+
+        static void CompleteSuspendDeferral()
+        {
+            if (Interlocked.Exchange(ref suspendCompleted, 1) != 0)
+            {
+                return;
+            }
+            Deferral deferral = Interlocked.Exchange(ref suspendDeferral, null);
+            if (deferral != null)
+            {
+                try { deferral.Complete(); } catch { }
+            }
+        }
+
+        protected override void OnSuspending(object sender, SuspendingEventArgs e)
+        {
+            Deferral deferral = e.SuspendingOperation.GetDeferral();
+            if (!Osmosis.Initialized)
+            {
+                deferral.Complete();
                 return;
             }
 
-            // Keep a single WebView. The platform manages cookies, HTTP cache and its worker thread.
-            browser = new WebView();
-            browser.NavigationCompleted += OnNavigationCompleted;
-            SystemNavigationManager.GetForCurrentView().BackRequested += OnBackRequested;
+            suspendDeferral = deferral;
+            suspendCompleted = 0;
+            try { MainPage.NotifySuspending(); } catch { }
+            try
+            {
+                IntPtr callback = Marshal.GetFunctionPointerForDelegate(SuspendDone);
+                Osmosis.lw_suspend(callback, IntPtr.Zero);
+            }
+            catch
+            {
+                CompleteSuspendDeferral();
+                return;
+            }
 
-            window.Content = browser;
-            window.Activate();
-            ApplicationView.GetForCurrentView().TryEnterFullScreenMode();
-            browser.Navigate(Home);
+            // The engine normally calls back quickly. Never hold the OS suspension past this fallback.
+            Task.Delay(1200).ContinueWith(delegate { CompleteSuspendDeferral(); });
         }
 
-        private void OnBackRequested(object sender, BackRequestedEventArgs args)
+        protected override void OnResuming(object sender, object e)
         {
-            if (!args.Handled && browser.CanGoBack)
+            if (Osmosis.Initialized)
             {
-                args.Handled = true;
-                browser.GoBack();
+                try { Osmosis.lw_resume(); } catch { }
             }
-        }
-
-        private void OnNavigationCompleted(WebView sender, WebViewNavigationCompletedEventArgs args)
-        {
-            if (args.IsSuccess)
-            {
-                diagnostics.LogMessage("WebView navigation completed.", LoggingLevel.Information);
-            }
-            else
-            {
-                diagnostics.LogMessage("WebView navigation failed: " + args.WebErrorStatus, LoggingLevel.Warning);
-            }
-        }
-
-        private void OnMemoryUsageIncreased(object sender, object args)
-        {
-            diagnostics.LogMessage(
-                "App memory usage: " + MemoryManager.AppMemoryUsage + " / "
-                + MemoryManager.AppMemoryUsageLimit + " bytes (" + MemoryManager.AppMemoryUsageLevel + ").",
-                LoggingLevel.Information);
+            MainPage.NotifyResumed();
         }
     }
 }
