@@ -129,6 +129,7 @@ namespace NuXe
                 if (view == IntPtr.Zero) return;
                 longPressFired = true;
                 tapCandidate = false;
+                Log.Write("input", "long press x=" + ((int)downX) + " y=" + ((int)downY));
                 Osmosis.lw_input_pan(view, Osmosis.LW_PHASE_CANCEL, downX, downY, 0, 0, 0);
                 panActive = false;
                 Osmosis.lw_input_long_press(view, downX, downY);
@@ -147,6 +148,7 @@ namespace NuXe
                 ulong ts = pt.Timestamp;
                 float x = (float)pt.Position.X;
                 float y = (float)pt.Position.Y;
+                Log.Write("input", "down x=" + ((int)x) + " y=" + ((int)y) + " id=" + id + " type=" + pt.PointerDevice.PointerDeviceType);
                 lock (inputLock)
                 {
                     if (disposed) return;
@@ -295,14 +297,20 @@ namespace NuXe
                                 (x - lastTapX) * (x - lastTapX) + (y - lastTapY) * (y - lastTapY) < 1600f;
                             if (isDouble)
                             {
+                                Log.Write("input", "double tap x=" + ((int)x) + " y=" + ((int)y));
                                 Osmosis.lw_input_double_tap(view, x, y);
                                 lastTapTimestamp = 0;
                             }
                             else
                             {
+                                Log.Write("input", "tap x=" + ((int)x) + " y=" + ((int)y) + " ts=" + ts);
                                 Osmosis.lw_input_tap(view, x, y, ts);
                                 lastTapTimestamp = tapTs; lastTapX = x; lastTapY = y;
                             }
+                        }
+                        else if (moved)
+                        {
+                            Log.Write("input", "up after move x=" + ((int)x) + " y=" + ((int)y));
                         }
                     }
                     else if (touches.Count == 0)

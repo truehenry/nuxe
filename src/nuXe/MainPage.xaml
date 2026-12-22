@@ -7,7 +7,7 @@
     <SwapChainPanel x:Name="Surface" Loaded="SurfaceLoaded" SizeChanged="SurfaceSizeChanged" />
     <TextBox x:Name="HiddenInput" Width="8" Height="8" Opacity="0" IsHitTestVisible="False"
              HorizontalAlignment="Left" VerticalAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap"
-             IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" IsEnabled="False" />
+             IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
     <Grid x:Name="PopupLayer" />
     <Grid x:Name="SplashOverlay" Visibility="Collapsed" Background="Transparent">
       <Rectangle x:Name="SplashSolid" Fill="Black" />

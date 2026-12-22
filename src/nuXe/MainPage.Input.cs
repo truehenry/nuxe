@@ -1,4 +1,5 @@
 using System;
+using System.Threading.Tasks;
 using Windows.System;
 using Windows.UI.ViewManagement;
 using Windows.UI.Xaml;
@@ -21,6 +22,17 @@ namespace NuXe
         DateTime nextInputScrollAt = DateTime.MinValue;
         bool inputPaneSetup;
 
+        // X's pages often blur and refocus the same input within one tap (React/JetFuel
+        // re-renders, label forwarding the click). Hiding the hidden TextBox immediately on
+        // the blur event tears down the keyboard and the stale InputPane.Hiding / LostFocus
+        // callbacks then blur the freshly focused field in the engine. Debounce the hide and
+        // ignore the callbacks caused by our own programmatic hide.
+        DateTime hideInputAt = DateTime.MinValue;
+        DateTime programmaticHideAt = DateTime.MinValue;
+        int programmaticHides;
+        const int HideInputDelayMs = 350;
+        const int ProgrammaticHideWindowMs = 2000;
+
         void SetupInputPane()
         {
             if (inputPaneSetup) return;
@@ -33,15 +45,28 @@ namespace NuXe
                     DateTime now = DateTime.UtcNow;
                     inputScrollUntil = now.AddMilliseconds(1100);
                     nextInputScrollAt = now;
+                    Log.Write("input", "pane showing occluded=" + a.OccludedRect + " fieldFocused=" + engineFieldFocused);
                 };
                 inputPane.Hiding += (s, a) =>
                 {
+                    DateTime now = DateTime.UtcNow;
+                    double sinceHide = (now - programmaticHideAt).TotalMilliseconds;
+                    if (sinceHide > ProgrammaticHideWindowMs) programmaticHides = 0;
+                    Log.Write("input", "pane hiding fieldFocused=" + engineFieldFocused +
+                        " programmaticHides=" + programmaticHides + " sinceHide=" + ((int)sinceHide));
+                    if (programmaticHides > 0)
+                    {
+                        programmaticHides--;
+                        return;
+                    }
                     if (engineFieldFocused && inputHost != null && inputHost.View != IntPtr.Zero)
                     {
+                        // The user dismissed the keyboard (Back / system gesture): tell the engine
+                        // the field lost focus so its state matches the hidden keyboard.
+                        Log.Write("input", "keyboard dismissed by user: blur engine field");
                         engineFieldFocused = false;
-                        suppressBlurNotify = true;
-                        try { HiddenInput.IsEnabled = false; } catch { }
-                        suppressBlurNotify = false;
+                        hideInputAt = DateTime.MinValue;
+                        DisableHiddenInput(false);
                         try { Osmosis.lw_text_blur(inputHost.View); } catch { }
                     }
                 };
@@ -67,6 +92,29 @@ namespace NuXe
             return scope;
         }
 
+        void DisableHiddenInput(bool expectHideEvent)
+        {
+            if (!HiddenInput.IsEnabled) return;
+            if (expectHideEvent && HiddenInput.FocusState != FocusState.Unfocused)
+            {
+                programmaticHides++;
+                programmaticHideAt = DateTime.UtcNow;
+            }
+            suppressBlurNotify = true;
+            try { HiddenInput.IsEnabled = false; } catch { }
+            suppressBlurNotify = false;
+        }
+
+        void TickPendingInputHide()
+        {
+            if (hideInputAt == DateTime.MinValue) return;
+            if (DateTime.UtcNow < hideInputAt) return;
+            hideInputAt = DateTime.MinValue;
+            if (engineFieldFocused) return;
+            Log.Write("input", "hide hidden input after blur debounce");
+            DisableHiddenInput(true);
+        }
+
         void HandleFieldFocus(ViewHost host, EngineEvent ev)
         {
             if (host == null || host.View == IntPtr.Zero) return;
@@ -80,13 +128,14 @@ namespace NuXe
             if (ev.FieldKind == Osmosis.LW_FIELD_NONE)
             {
                 engineFieldFocused = false;
-                suppressBlurNotify = true;
-                try { HiddenInput.IsEnabled = false; } catch { }
-                suppressBlurNotify = false;
+                hideInputAt = DateTime.UtcNow.AddMilliseconds(HideInputDelayMs);
+                Log.Write("input", "field blur host=" + (host.IsPopup ? "popup" : "main") + " -> hide in " + HideInputDelayMs + "ms");
                 return;
             }
+            hideInputAt = DateTime.MinValue;
             engineFieldFocused = true;
             updatingInput = true;
+            bool wasEnabled = HiddenInput.IsEnabled;
             try
             {
                 HiddenInput.IsEnabled = true;
@@ -100,22 +149,46 @@ namespace NuXe
                 HiddenInput.SelectionStart = s;
                 HiddenInput.SelectionLength = e - s;
             }
-            catch { }
+            catch (Exception ex) { Log.Error("input", "field focus setup", ex); }
             finally { updatingInput = false; }
             uiText = HiddenInput.Text ?? "";
             suppressBlurNotify = true;
-            try { HiddenInput.Focus(FocusState.Programmatic); } catch { }
+            bool focused = false;
+            try { focused = HiddenInput.Focus(FocusState.Programmatic); } catch (Exception ex) { Log.Error("input", "HiddenInput.Focus", ex); }
             suppressBlurNotify = false;
+            Log.Write("input", "field focus kind=" + ev.FieldKind + " rect=" + ev.FieldX + "," + ev.FieldY + "," + ev.FieldW + "x" + ev.FieldH +
+                " enter=" + ev.EnterAction + " max=" + ev.MaxLength + " host=" + (host.IsPopup ? "popup" : "main") +
+                " wasEnabled=" + wasEnabled + " focus=" + focused + " state=" + HiddenInput.FocusState);
+            if (HiddenInput.FocusState == FocusState.Unfocused)
+            {
+                var ignored = RetryHiddenInputFocusAsync(host);
+            }
             DateTime now = DateTime.UtcNow;
             inputScrollUntil = now.AddMilliseconds(1200);
             nextInputScrollAt = now;
             // Move the hidden input onto the field so the OS keeps the keyboard anchored sensibly.
             try
             {
-                double scale = displayScale > 0.1f ? displayScale : 1f;
-                double x = Math.Max(0, ev.FieldX) / scale;
-                double y = Math.Max(0, ev.FieldY) / scale;
+                double x = Math.Max(0, ev.FieldX);
+                double y = Math.Max(0, ev.FieldY);
                 HiddenInput.Margin = new Thickness(Math.Min(x, Math.Max(0, Root.ActualWidth - 8)), Math.Min(y, Math.Max(0, Root.ActualHeight - 8)), 0, 0);
+            }
+            catch { }
+        }
+
+        async Task RetryHiddenInputFocusAsync(ViewHost host)
+        {
+            try
+            {
+                await Task.Delay(80);
+                if (!engineFieldFocused || inputHost != host) return;
+                if (HiddenInput.FocusState != FocusState.Unfocused) return;
+                if (!HiddenInput.IsEnabled) HiddenInput.IsEnabled = true;
+                suppressBlurNotify = true;
+                bool ok = false;
+                try { ok = HiddenInput.Focus(FocusState.Programmatic); } catch (Exception ex) { Log.Error("input", "HiddenInput.Focus retry", ex); }
+                suppressBlurNotify = false;
+                Log.Write("input", "focus retry ok=" + ok + " state=" + HiddenInput.FocusState);
             }
             catch { }
         }
@@ -170,6 +243,7 @@ namespace NuXe
             int selLen = HiddenInput.SelectionLength;
             uint seq = ++inputSequence;
             uiText = newText;
+            Log.Write("input", "text edit seq=" + seq + " [" + p + "," + (oldText.Length - s) + ") -> " + inserted.Length + " sel=" + selStart + "+" + selLen);
             try { Osmosis.lw_text_edit(view, seq, p, oldText.Length - s, inserted, selStart, selStart + selLen); } catch { }
         }
 
@@ -194,6 +268,7 @@ namespace NuXe
                 catch { }
                 finally { updatingInput = false; }
                 uiText = cleaned;
+                Log.Write("input", "enter from keyboard");
                 try { Osmosis.lw_text_enter(inputHost.View); } catch { }
                 return;
             }
@@ -211,14 +286,27 @@ namespace NuXe
             if (currentFieldKind != Osmosis.LW_FIELD_MULTILINE || currentEnterAction != 0)
             {
                 e.Handled = true;
+                Log.Write("input", "enter key");
                 try { Osmosis.lw_text_enter(inputHost.View); } catch { }
             }
         }
 
         void HiddenInputLostFocus(object sender, RoutedEventArgs e)
         {
-            if (updatingInput || suppressBlurNotify || !engineFieldFocused) return;
+            double sinceHide = (DateTime.UtcNow - programmaticHideAt).TotalMilliseconds;
+            if (updatingInput || suppressBlurNotify)
+            {
+                return;
+            }
+            if (sinceHide >= 0 && sinceHide < 800)
+            {
+                Log.Write("input", "hidden lostfocus ignored (programmatic hide " + ((int)sinceHide) + "ms ago)");
+                return;
+            }
+            if (!engineFieldFocused) return;
+            Log.Write("input", "hidden lostfocus -> blur engine field");
             engineFieldFocused = false;
+            hideInputAt = DateTime.MinValue;
             if (inputHost != null && inputHost.View != IntPtr.Zero)
             {
                 try { Osmosis.lw_text_blur(inputHost.View); } catch { }
@@ -227,13 +315,17 @@ namespace NuXe
 
         void BlurInput()
         {
+            hideInputAt = DateTime.MinValue;
             if (inputHost != null && inputHost.View != IntPtr.Zero && engineFieldFocused)
             {
                 engineFieldFocused = false;
-                suppressBlurNotify = true;
-                try { HiddenInput.IsEnabled = false; } catch { }
-                suppressBlurNotify = false;
+                Log.Write("input", "BlurInput -> blur engine field");
+                DisableHiddenInput(true);
                 try { Osmosis.lw_text_blur(inputHost.View); } catch { }
+            }
+            else if (HiddenInput.IsEnabled && HiddenInput.FocusState != FocusState.Unfocused)
+            {
+                DisableHiddenInput(true);
             }
         }
     }

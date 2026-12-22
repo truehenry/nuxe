@@ -790,6 +790,7 @@ namespace NuXe
                     try { EndSplashImmediate(); } catch { }
                 }
                 try { SyncHiddenInputFromUi(); } catch (Exception ex) { Log.Error("input", "SyncHiddenInputFromUi", ex); }
+                try { TickPendingInputHide(); } catch (Exception ex) { Log.Error("input", "TickPendingInputHide", ex); }
                 if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
 
                 DateTime now = DateTime.UtcNow;
@@ -1060,11 +1061,16 @@ namespace NuXe
                     }
                     break;
                 case Osmosis.LW_EVENT_TRACE:
-                    if (Interlocked.Increment(ref traceLogged) <= 1500)
+                {
+                    string trace = ev.Text ?? "";
+                    bool inputTrace = trace.StartsWith("tap:") || trace.StartsWith("campo:") || trace.StartsWith("testo:") ||
+                        trace.StartsWith("touch:") || trace.StartsWith("lw pan:") || trace.StartsWith("evidenziazione:");
+                    if (inputTrace || Interlocked.Increment(ref traceLogged) <= 1500)
                     {
-                        Log.Write("trace", Log.Trim(ev.Text, 400));
+                        Log.Write("trace", Log.Trim(trace, 400));
                     }
                     break;
+                }
                 case Osmosis.LW_EVENT_FIND_RESULT:
                     break;
                 case Osmosis.LW_EVENT_TITLE:
