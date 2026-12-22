@@ -565,7 +565,7 @@ namespace NuXe
                     string downloadPath = await PrepareDownloadFolder(local);
                     try
                     {
-                        string bytecodeDir = Path.Combine(cache.Path, "WebKitCache", "JSBytecode");
+                        string bytecodeDir = System.IO.Path.Combine(cache.Path, "WebKitCache", "JSBytecode");
                         if (Directory.Exists(bytecodeDir))
                         {
                             Directory.Delete(bytecodeDir, true);
