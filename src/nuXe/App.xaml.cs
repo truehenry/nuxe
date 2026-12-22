@@ -26,8 +26,15 @@ namespace NuXe
             try
             {
                 var v = Package.Current.Id.Version;
+                string device = "";
+                try
+                {
+                    var info = Windows.System.Profile.AnalyticsInfo.VersionInfo;
+                    device = info.DeviceFamily + " " + info.DeviceFamilyVersion;
+                }
+                catch { }
                 Log.Immediate("app", "start version=" + v.Major + "." + v.Minor + "." + v.Build + "." + v.Revision +
-                    " os=" + Environment.OSVersion.VersionString + " log=" + Log.FilePath);
+                    " device=" + device + " log=" + Log.FilePath);
             }
             catch { }
         }
