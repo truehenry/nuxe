@@ -1308,7 +1308,7 @@ namespace NuXe
                 {
                     // X is showing its own startup logo animation: just uncover it.
                     BeginSplashFadeOut(160);
-                    host.NeedProbe = false;
+                    host.NextProbeAt = DateTime.UtcNow.AddSeconds(2);
                     return;
                 }
 
@@ -1330,22 +1330,20 @@ namespace NuXe
                     return;
                 }
 
+                host.NextProbeAt = DateTime.UtcNow.AddSeconds(2);
                 // Not ready yet. If this is a signed-out page and splash is only the solid cover, uncover after finish.
                 if (!likelySignedIn && host.Finished && splashActive && !splashRevealing && !revealFading)
                 {
                     BeginSplashFadeOut(150);
-                    host.NeedProbe = false;
                     return;
                 }
                 if (likelySignedIn && host.Finished && splashActive && !splashRevealing && !revealFading)
                 {
-                    DateTime since = host.LastProbeAt;
                     // Keep probing for a few seconds, then let the page show rather than hiding behind the splash.
                     if ((DateTime.UtcNow - splashStart).TotalSeconds > 10)
                     {
                         Log.Write("probe", "reveal after 10s timeout");
                         BeginRevealMask();
-                        host.NeedProbe = false;
                     }
                 }
             }
