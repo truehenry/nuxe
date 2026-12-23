@@ -49,6 +49,7 @@ namespace NuXe
         float lastZoomScale = 1.0f, lastZoomCx, lastZoomCy;
         Timer longPressTimer;
 
+        public Action<IntPtr, float, float> FieldTap;
         public DateTime LastTouchAt = DateTime.MinValue;
 
         public InputController(SwapChainPanel surface, Func<IntPtr> viewProvider)
@@ -297,6 +298,7 @@ namespace NuXe
                         CancelLongPressTimer();
                         if (tapCandidate && !moved && !longPressFired)
                         {
+                            FieldTap?.Invoke(view, x, y);
                             ulong tapTs = ts;
                             bool isDouble = lastTapTimestamp != 0 && tapTs >= lastTapTimestamp && (tapTs - lastTapTimestamp) < 400000 &&
                                 (x - lastTapX) * (x - lastTapX) + (y - lastTapY) * (y - lastTapY) < 1600f;

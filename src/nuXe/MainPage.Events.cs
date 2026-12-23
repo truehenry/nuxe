@@ -750,7 +750,7 @@ namespace NuXe
                 IsPopup = true,
                 AuthFlow = LooksLikeAuthUrl(url)
             };
-            host.Input = new InputController(panel, () => host.View);
+            host.Input = new InputController(panel, () => host.View) { FieldTap = QueueFieldTap };
             hosts[view] = host;
             popups.Add(host);
             host.Input.Attach();

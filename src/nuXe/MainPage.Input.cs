@@ -22,6 +22,47 @@ namespace NuXe
         DateTime nextInputScrollAt = DateTime.MinValue;
         bool inputPaneSetup;
         int fieldEpoch;
+        int keyboardRequest;
+        Windows.Foundation.Rect fieldBounds;
+
+        void QueueFieldTap(IntPtr view, float x, float y)
+        {
+            // The independent input thread must not touch XAML. WebKit may already
+            // have focused the field on pointer-down, so a second tap emits no focus.
+            uiActions.Enqueue(() =>
+            {
+                if (!engineFieldFocused || inputHost == null || inputHost.View != view) return;
+                if (!fieldBounds.Contains(new Windows.Foundation.Point(x, y))) return;
+                var ignored = RestoreKeyboardAsync(fieldEpoch);
+            });
+        }
+
+        async Task RestoreKeyboardAsync(int epoch)
+        {
+            int request = ++keyboardRequest;
+            try
+            {
+                // Allow the pointer release and any pending pane dismissal to finish.
+                foreach (int delay in new[] { 100, 250 })
+                {
+                    await Task.Delay(delay);
+                    if (request != keyboardRequest || epoch != fieldEpoch || !engineFieldFocused ||
+                        inputHost == null || inputHost.View == IntPtr.Zero || !HiddenInput.IsEnabled ||
+                        inputHost != (popups.Count == 0 ? main : popups[popups.Count - 1])) return;
+                    if (HiddenInput.FocusState == FocusState.Unfocused)
+                    {
+                        suppressBlurNotify = true;
+                        try { HiddenInput.Focus(FocusState.Programmatic); }
+                        finally { suppressBlurNotify = false; }
+                    }
+                    var pane = InputPane.GetForCurrentView();
+                    if (pane.Visible && HiddenInput.FocusState != FocusState.Unfocused) return;
+                    bool accepted = pane.TryShow();
+                    Log.Write("input", "keyboard request accepted=" + accepted + " popup=" + inputHost.IsPopup);
+                }
+            }
+            catch (Exception ex) { Log.Write("input", "keyboard request failed " + ex.HResult); }
+        }
 
         // X's pages often blur and refocus the same input within one tap (React/JetFuel
         // re-renders, label forwarding the click). Hiding the hidden TextBox immediately on
@@ -69,7 +110,7 @@ namespace NuXe
                             // hiding the keyboard even though X's field is still focused. Keep
                             // the engine field focused and bring the input back.
                             Log.Write("input", "pane hiding after page touch (" + ((int)sinceTouch) + "ms): keep field, refocus");
-                            var ignored = RefocusHiddenInputAsync(fieldEpoch, 20);
+                            var ignored = RestoreKeyboardAsync(fieldEpoch);
                             return;
                         }
                         // The user dismissed the keyboard (Back / system gesture): tell the engine
@@ -129,7 +170,11 @@ namespace NuXe
         void HandleFieldFocus(ViewHost host, EngineEvent ev)
         {
             if (host == null || host.View == IntPtr.Zero) return;
+            // A delayed blur from the opener must never blur a newly focused popup.
+            if (ev.FieldKind == Osmosis.LW_FIELD_NONE && inputHost != host) return;
+            if (ev.FieldKind != Osmosis.LW_FIELD_NONE && host != (popups.Count == 0 ? main : popups[popups.Count - 1])) return;
             fieldEpoch++;
+            fieldBounds = new Windows.Foundation.Rect(ev.FieldX, ev.FieldY, Math.Max(0, ev.FieldW), Math.Max(0, ev.FieldH));
             if (inputHost != null && inputHost != host && engineFieldFocused && inputHost.View != IntPtr.Zero)
             {
                 try { Osmosis.lw_text_blur(inputHost.View); } catch { }
@@ -176,6 +221,10 @@ namespace NuXe
                 var ignored = RetryHiddenInputFocusAsync(host);
             }
             DateTime now = DateTime.UtcNow;
+            if (host.Input != null && (now - host.Input.LastTouchAt).TotalMilliseconds < 700)
+            {
+                var keyboard = RestoreKeyboardAsync(fieldEpoch);
+            }
             inputScrollUntil = now.AddMilliseconds(1200);
             nextInputScrollAt = now;
             // Move the hidden input onto the field so the OS keeps the keyboard anchored sensibly.
@@ -208,6 +257,8 @@ namespace NuXe
         void HandleFieldUpdate(ViewHost host, EngineEvent ev)
         {
             if (host != inputHost || !engineFieldFocused) return;
+            if (ev.FieldW > 0 && ev.FieldH > 0)
+                fieldBounds = new Windows.Foundation.Rect(ev.FieldX, ev.FieldY, ev.FieldW, ev.FieldH);
             if (ev.Sequence < inputSequence) return;
             updatingInput = true;
             try

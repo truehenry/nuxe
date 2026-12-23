@@ -621,7 +621,7 @@ namespace NuXe
                     Surface = Surface,
                     IsPopup = false
                 };
-                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View);
+                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View) { FieldTap = QueueFieldTap };
                 hosts[view] = main;
                 main.Input.Attach();
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
