@@ -27,6 +27,8 @@ namespace NuXe
         public static bool BlockGsi = false;
         public static string ExtraCss = "";
         public static string ExtraJs = "";
+        public static string TypeText = "";
+        public static bool AutoEnter = false;
 
         static string GetString(JsonObject o, string key, string fallback)
         {
@@ -107,6 +109,8 @@ namespace NuXe
                 BlockGsi = GetBool(o, "blockGsi", BlockGsi);
                 ExtraCss = GetString(o, "extraCss", ExtraCss);
                 ExtraJs = GetString(o, "extraJs", ExtraJs);
+                TypeText = GetString(o, "typeText", TypeText);
+                AutoEnter = GetBool(o, "autoEnter", AutoEnter);
             }
             catch (Exception ex)
             {
@@ -117,7 +121,9 @@ namespace NuXe
                 " probe=" + EnableProbe + " trace=" + EnableTrace + " scroll=" + EnableScroll + " ping=" + EnablePing +
                 " diagDelaySec=" + DiagDelaySec + " fontMode=" + (string.IsNullOrEmpty(FontMode) ? "(default)" : FontMode) +
                 " blockGsi=" + BlockGsi + " extraCss=" + (string.IsNullOrEmpty(ExtraCss) ? 0 : ExtraCss.Length) +
-                " extraJs=" + (string.IsNullOrEmpty(ExtraJs) ? 0 : ExtraJs.Length));
+                " extraJs=" + (string.IsNullOrEmpty(ExtraJs) ? 0 : ExtraJs.Length) +
+                " typeText=" + (string.IsNullOrEmpty(TypeText) ? "(none)" : TypeText.Length.ToString()) +
+                " autoEnter=" + AutoEnter);
         }
     }
 }
