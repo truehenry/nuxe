@@ -32,8 +32,6 @@ namespace NuXe
     public sealed partial class MainPage : Page
     {
         const string HomeUrl = "https://x.com/";
-        const string LoginUrl = "https://x.com/i/jf/onboarding/web?mode=login&redirect_after_login=%2F";
-        string StartUrl { get { return likelySignedIn ? HomeUrl : LoginUrl; } }
         // X's logged-out iOS page treats a Safari 17+ user agent without Safari-only
         // JS globals as an in-app webview and redirects to the iOS x-safari-https
         // scheme, which this engine cannot open. Reporting a genuine iOS 16.6 Safari
@@ -43,8 +41,6 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
-        const int ScriptNetDiag = 4;
-        const int ScriptDiagBase = 500;
         const int ScriptProbeBase = 1000;
 
         internal static MainPage Current;
@@ -72,8 +68,6 @@ namespace NuXe
             public bool Ready;
             public bool NativeSplash;
             public DateTime ResizeAt = DateTime.MinValue;
-            public DateTime DiagAt = DateTime.MinValue;
-            public int DiagCount;
             public string FirstFrameUrl;
             public bool AuthFlow;
         }
@@ -135,8 +129,6 @@ namespace NuXe
         DateTime lastNetworkCheck = DateTime.MinValue;
         int safariRewriteCount;
         string lastProbeLog = "";
-        int traceLogged;
-        int consoleLogged;
         DateTime engineStartedAt = DateTime.MinValue;
         DateTime lastHeartbeat = DateTime.MinValue;
         DateTime lastMemReport = DateTime.MinValue;
@@ -634,8 +626,8 @@ namespace NuXe
                 main.Input.Attach();
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
                 Osmosis.lw_view_set_visible(view, 1);
-                Osmosis.lw_view_load_url(view, StartUrl);
-                Log.Immediate("engine", "load_url " + StartUrl + " ua=" + MobileUserAgent);
+                Osmosis.lw_view_load_url(view, HomeUrl);
+                Log.Immediate("engine", "load_url " + HomeUrl + " ua=" + MobileUserAgent);
                 initialising = false;
             }
             catch (Exception ex)
@@ -845,12 +837,6 @@ namespace NuXe
                         host.NextProbeAt = now.AddMilliseconds(450);
                         SendProbe(host);
                     }
-                    if (!host.IsPopup && host.DiagAt != DateTime.MinValue && now >= host.DiagAt && host.DiagCount < 4)
-                    {
-                        host.DiagCount++;
-                        host.DiagAt = now.AddSeconds(host.DiagCount == 1 ? 4 : 8);
-                        try { Osmosis.lw_view_run_script(host.View, ScriptDiagBase + host.DiagCount, Scripts.Diag); } catch { }
-                    }
                 }
             }
             catch (Exception ex)
@@ -974,7 +960,6 @@ namespace NuXe
                     {
                         host.Url = ev.Text;
                         if (host.IsPopup && LooksLikeAuthUrl(ev.Text)) host.AuthFlow = true;
-                        Log.Write("nav", (host.IsPopup ? "popup" : "main") + " url=" + ev.Text);
                     }
                     break;
                 case Osmosis.LW_EVENT_HISTORY:
@@ -1003,14 +988,6 @@ namespace NuXe
                     if (host != null && ev.Id >= ScriptProbeBase)
                     {
                         HandleProbeResult(host, ev);
-                    }
-                    else if (host != null && ev.Id >= ScriptDiagBase && ev.Id < ScriptDiagBase + 100)
-                    {
-                        Log.Write("diag", "id=" + ev.Id + " status=" + ev.Number + " " + Log.Trim(ev.Text, 1200));
-                    }
-                    else if (host != null && ev.Id == ScriptNetDiag)
-                    {
-                        Log.Write("console", "netdiag result status=" + ev.Number + " " + Log.Trim(ev.Text, 400));
                     }
                     break;
                 case Osmosis.LW_EVENT_DIALOG:
@@ -1060,28 +1037,9 @@ namespace NuXe
                 case Osmosis.LW_EVENT_CLOSE_WINDOW:
                     if (host != null) ClosePopup(host);
                     break;
-                case Osmosis.LW_EVENT_CONSOLE:
-                    if (Interlocked.Increment(ref consoleLogged) <= 1200)
-                    {
-                        Log.Write("console", "level=" + ev.Number + " " + Log.Trim(ev.Text, 2000) +
-                            (string.IsNullOrEmpty(ev.Text2) ? "" : " @" + Log.Trim(ev.Text2, 200)));
-                    }
-                    break;
-                case Osmosis.LW_EVENT_TRACE:
-                {
-                    string trace = ev.Text ?? "";
-                    bool inputTrace = trace.StartsWith("tap:") || trace.StartsWith("campo:") || trace.StartsWith("testo:") ||
-                        trace.StartsWith("touch:") || trace.StartsWith("lw pan:") || trace.StartsWith("evidenziazione:");
-                    if (inputTrace || Interlocked.Increment(ref traceLogged) <= 1500)
-                    {
-                        Log.Write("trace", Log.Trim(trace, 400));
-                    }
-                    break;
-                }
                 case Osmosis.LW_EVENT_FIND_RESULT:
                     break;
                 case Osmosis.LW_EVENT_TITLE:
-                    if (host != null) Log.Write("nav", (host.IsPopup ? "popup" : "main") + " title=" + Log.Trim(ev.Text, 200));
                     break;
                 case Osmosis.LW_EVENT_PROGRESS:
                     break;
@@ -1107,9 +1065,7 @@ namespace NuXe
                 state == Osmosis.LW_LOAD_COMMITTED ? "COMMITTED" :
                 state == Osmosis.LW_LOAD_FINISHED ? "FINISHED" :
                 state == Osmosis.LW_LOAD_FAILED ? "FAILED" : ("?" + state);
-            Log.Write("nav", (host.IsPopup ? "popup" : "main") + " load=" + stateName +
-                " url=" + host.Url +
-                (state == Osmosis.LW_LOAD_FAILED ? " error=[" + Log.Trim(ev.Text, 300) + "] failedUrl=[" + Log.Trim(ev.Text2, 300) + "]" : ""));
+            Log.Write("nav", (host.IsPopup ? "popup" : "main") + " load=" + stateName);
             if (state == Osmosis.LW_LOAD_STARTED)
             {
                 host.Committed = false;
@@ -1117,8 +1073,6 @@ namespace NuXe
                 host.Failed = false;
                 host.ProbeId = 0;
                 host.NeedProbe = false;
-                host.DiagAt = DateTime.MinValue;
-                host.DiagCount = 0;
                 if (host == main)
                 {
                     ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -1130,7 +1084,6 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
-                SendNetDiag(host);
                 if (host == main)
                 {
                     host.NeedProbe = true;
@@ -1148,14 +1101,11 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
-                SendNetDiag(host);
                 if (host == main)
                 {
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
                     host.NeedProbe = true;
                     host.NextProbeAt = DateTime.UtcNow;
-                    host.DiagAt = DateTime.UtcNow.AddSeconds(2);
-                    host.DiagCount = 0;
                     if (splashActive && !splashRevealing && !revealFading && !likelySignedIn)
                     {
                         splashFinishedAt = DateTime.UtcNow;
@@ -1173,7 +1123,7 @@ namespace NuXe
                         (uri.Scheme == "http" || uri.Scheme == "https"))
                     {
                         safariRewriteCount++;
-                        Log.Immediate("nav", "rewriting unsupported x-safari url to " + Log.Trim(rewritten, 300));
+                        Log.Immediate("nav", "rewriting unsupported x-safari URL");
                         host.Failed = false;
                         host.Finished = false;
                         host.NeedProbe = true;
@@ -1189,7 +1139,7 @@ namespace NuXe
                 {
                     EndSplashImmediate();
                     ShowLoadError("Can't load X", string.IsNullOrEmpty(ev.Text) ? "Check your connection and try again." : "Check your connection and try again.");
-                    Log.Immediate("nav", "show error overlay: " + Log.Trim(ev.Text, 300) + " url=" + Log.Trim(ev.Text2, 300));
+                    Log.Immediate("nav", "show error overlay");
                 }
                 else if (host.IsPopup)
                 {
@@ -1217,7 +1167,7 @@ namespace NuXe
                 main.Committed = false;
                 main.NeedProbe = true;
                 main.NextProbeAt = DateTime.UtcNow;
-                Osmosis.lw_view_load_url(main.View, StartUrl);
+                Osmosis.lw_view_load_url(main.View, HomeUrl);
             }
             else if (!initialising)
             {
@@ -1269,12 +1219,6 @@ namespace NuXe
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
         }
 
-        void SendNetDiag(ViewHost host)
-        {
-            if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptNetDiag, Scripts.NetDiag); } catch { }
-        }
-
         void SendProbe(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
@@ -1292,7 +1236,7 @@ namespace NuXe
         {
             if (ev.Number != 0)
             {
-                Log.Write("probe", "script error: " + Log.Trim(ev.Text, 500));
+                Log.Write("probe", "script error");
                 return;
             }
             try
@@ -1309,9 +1253,8 @@ namespace NuXe
                 host.NativeSplash = nativeSplash;
                 host.SignedOut = signedOut;
 
-                string summary = path + " ready=" + ready + " signedOut=" + signedOut + " nativeSplash=" + nativeSplash +
-                    " dark=" + dark + " bg=" + bg + " rs=" + GetString(obj, "readyState") +
-                    " href=" + GetString(obj, "href");
+                string summary = "loginPage=" + IsLoginPath(path) + " ready=" + ready + " signedOut=" + signedOut +
+                    " passwordForm=" + GetBool(obj, "passwordForm") + " alert=" + GetBool(obj, "alertVisible");
                 if (summary != lastProbeLog)
                 {
                     lastProbeLog = summary;
@@ -1355,7 +1298,8 @@ namespace NuXe
                         {
                             BeginSplashFadeOut(150);
                         }
-                        host.NeedProbe = false;
+                        // Sign-in may complete without a new document load.
+                        host.NextProbeAt = DateTime.UtcNow.AddSeconds(2);
                         return;
                     }
                 }
@@ -1363,7 +1307,6 @@ namespace NuXe
                 if (nativeSplash && splashActive && !splashRevealing && !revealFading)
                 {
                     // X is showing its own startup logo animation: just uncover it.
-                    SetSignedIn(true);
                     BeginSplashFadeOut(160);
                     host.NeedProbe = false;
                     return;
@@ -1409,7 +1352,6 @@ namespace NuXe
             catch (Exception ex)
             {
                 Log.Error("probe", "HandleProbeResult", ex);
-                Log.Write("probe", "raw=[" + Log.Trim(ev.Text, 500) + "]");
             }
         }
 

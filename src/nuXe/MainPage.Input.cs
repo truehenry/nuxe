@@ -255,7 +255,6 @@ namespace NuXe
             int selLen = HiddenInput.SelectionLength;
             uint seq = ++inputSequence;
             uiText = newText;
-            Log.Write("input", "text edit seq=" + seq + " [" + p + "," + (oldText.Length - s) + ") -> " + inserted.Length + " sel=" + selStart + "+" + selLen);
             try { Osmosis.lw_text_edit(view, seq, p, oldText.Length - s, inserted, selStart, selStart + selLen); } catch { }
         }
 

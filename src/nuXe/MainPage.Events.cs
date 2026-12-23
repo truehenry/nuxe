@@ -663,7 +663,7 @@ namespace NuXe
         void HandleNewWindow(ViewHost opener, EngineEvent ev)
         {
             string url = ev.Text ?? "";
-            Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")) + " url=" + Log.Trim(url, 400));
+            Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")));
             if (ev.Number == 0)
             {
                 if (string.IsNullOrEmpty(url)) return;
@@ -713,7 +713,7 @@ namespace NuXe
             {
                 Marshal.Release(panelPtr);
             }
-            Log.Write("window", "popup reply view=" + view + " size=" + Math.Round(w) + "x" + Math.Round(h) + " url=" + Log.Trim(url, 300));
+            Log.Write("window", "popup reply view=" + view + " size=" + Math.Round(w) + "x" + Math.Round(h));
             if (view == IntPtr.Zero)
             {
                 try { PopupLayer.Children.Remove(overlay); } catch { }
@@ -806,11 +806,11 @@ namespace NuXe
                     // Keep custom app schemes contained to the platform launcher only.
                 }
                 bool ok = await Launcher.LaunchUriAsync(uri);
-                Log.Write("window", "external launch " + Log.Trim(url, 300) + " ok=" + ok);
+                Log.Write("window", "external launch ok=" + ok);
             }
             catch (Exception ex)
             {
-                Log.Error("window", "external launch " + Log.Trim(url, 300), ex);
+                Log.Error("window", "external launch", ex);
             }
         }
     }
