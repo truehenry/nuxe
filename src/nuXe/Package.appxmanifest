@@ -4,7 +4,7 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="mp uap">
-  <Identity Name="nuXe.Mobile" Publisher="CN=nuXe Development" Version="0.2.6.6" ProcessorArchitecture="arm" />
+  <Identity Name="nuXe.Mobile" Publisher="CN=nuXe Development" Version="0.2.6.7" ProcessorArchitecture="arm" />
   <mp:PhoneIdentity PhoneProductId="97abc60c-9e31-407b-a7f9-c64ed6c62047" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
     <DisplayName>nuXe</DisplayName>
@@ -37,6 +37,11 @@
         BackgroundColor="#000000"
         Square150x150Logo="Assets\Square150x150Logo.png"
         Square44x44Logo="Assets\Square44x44Logo.png" />
+      <Extensions>
+        <uap:Extension Category="windows.protocol">
+          <uap:Protocol Name="nuxe" />
+        </uap:Extension>
+      </Extensions>
     </Application>
   </Applications>
   <Capabilities>

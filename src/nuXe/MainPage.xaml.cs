@@ -745,6 +745,13 @@ namespace NuXe
             CheckSystemTheme();
             if (main != null && main.View != IntPtr.Zero)
             {
+                if (edgeSignInPending)
+                {
+                    edgeSignInPending = false;
+                    Log.Write("window", "resumed after Edge");
+                    main.NeedProbe = true;
+                    main.NextProbeAt = DateTime.UtcNow;
+                }
                 try { Osmosis.lw_view_set_visible(main.View, popups.Count == 0 ? 1 : 0); } catch { }
             }
             if (geolocationWant > 0 && geolocator == null)
@@ -958,6 +965,13 @@ namespace NuXe
                 case Osmosis.LW_EVENT_URL:
                     if (host != null)
                     {
+                        if (host.IsPopup && IsGoogleAccountUrl(ev.Text) && main != null && IsXDomainUrl(main.Url))
+                        {
+                            host.AuthFlow = false;
+                            ClosePopup(host);
+                            OpenXSignInInEdge();
+                            break;
+                        }
                         host.Url = ev.Text;
                         if (host.IsPopup && LooksLikeAuthUrl(ev.Text)) host.AuthFlow = true;
                     }

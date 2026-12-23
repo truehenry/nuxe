@@ -660,10 +660,54 @@ namespace NuXe
             catch { return false; }
         }
 
+        bool edgeSignInPending;
+        DateTime lastEdgeLaunch;
+
+        static bool IsGoogleAccountUrl(string url)
+        {
+            Uri uri;
+            return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
+                uri.IsDefaultPort && uri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
+        }
+
+        async void OpenXSignInInEdge()
+        {
+            if (edgeSignInPending && (DateTime.UtcNow - lastEdgeLaunch).TotalSeconds < 2) return;
+            lastEdgeLaunch = DateTime.UtcNow;
+            edgeSignInPending = true;
+            // A Google popup needs its opener. Start the entire web flow in Edge.
+            try
+            {
+                if (await Launcher.LaunchUriAsync(new Uri("microsoft-edge:https://x.com/login")))
+                {
+                    Log.Immediate("window", "Edge launched for X sign-in");
+                    return;
+                }
+            }
+            catch (Exception ex) { Log.Write("window", "Edge launch failed " + ex.HResult); }
+            edgeSignInPending = false;
+            try
+            {
+                await new ContentDialog {
+                    Title = "Couldn’t open Microsoft Edge",
+                    Content = "Open x.com/login in Edge to continue with Google.",
+                    PrimaryButtonText = "OK"
+                }.ShowAsync();
+            }
+            catch (Exception ex) { Log.Write("window", "Edge prompt failed " + ex.HResult); }
+        }
+
         void HandleNewWindow(ViewHost opener, EngineEvent ev)
         {
             string url = ev.Text ?? "";
             Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")));
+            if (opener != null && IsXDomainUrl(opener.Url) && IsGoogleAccountUrl(url))
+            {
+                if (ev.Number == 1)
+                    Osmosis.lw_window_reply(opener.View, ev.Id, IntPtr.Zero, 0, 0, 1f);
+                OpenXSignInInEdge();
+                return;
+            }
             if (ev.Number == 0)
             {
                 if (string.IsNullOrEmpty(url)) return;

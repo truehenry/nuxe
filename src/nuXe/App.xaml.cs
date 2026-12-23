@@ -69,6 +69,24 @@ namespace NuXe
                 return;
             }
 
+            ActivateMainWindow();
+        }
+
+        protected override void OnActivated(IActivatedEventArgs args)
+        {
+            var protocol = args as ProtocolActivatedEventArgs;
+            if (protocol != null && protocol.Uri != null &&
+                string.Equals(protocol.Uri.AbsoluteUri.TrimEnd('/'), "nuxe://return", StringComparison.OrdinalIgnoreCase))
+            {
+                // Activation only. Never accept credentials or a redirect target.
+                ActivateMainWindow();
+                return;
+            }
+            base.OnActivated(args);
+        }
+
+        static void ActivateMainWindow()
+        {
             var window = Window.Current;
             var frame = window.Content as Frame;
             if (frame == null)
