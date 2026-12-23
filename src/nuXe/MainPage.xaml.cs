@@ -621,7 +621,7 @@ namespace NuXe
                     Surface = Surface,
                     IsPopup = false
                 };
-                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View) { FieldTap = QueueFieldTap };
+                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View);
                 hosts[view] = main;
                 main.Input.Attach();
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
@@ -1144,8 +1144,16 @@ namespace NuXe
                 }
                 else if (host.IsPopup)
                 {
-                    ClosePopup(host);
-                    ShowTransientMessage("Couldn't open the sign-in window.");
+                    // A redirect can cancel the preceding load. Keep the opener and
+                    // child alive until WebKit requests close or the user goes back.
+                    string error = (ev.Text ?? "").ToLowerInvariant();
+                    string category = error.Contains("cancel") ? "cancelled" :
+                        error.Contains("certificate") ? "certificate" :
+                        error.Contains("timeout") || error.Contains("timed out") ? "timeout" :
+                        error.Contains("unsupported") ? "unsupported" : "other";
+                    Log.Immediate("nav", "popup navigation failure category=" + category);
+                    if (category != "cancelled")
+                        ShowTransientMessage("Sign-in page couldn’t load. Press Back to go back.");
                 }
             }
         }

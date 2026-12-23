@@ -21,6 +21,7 @@ namespace NuXe
         DateTime inputScrollUntil = DateTime.MinValue;
         DateTime nextInputScrollAt = DateTime.MinValue;
         bool inputPaneSetup;
+        bool paneHiding;
         int fieldEpoch;
         int keyboardRequest;
         Windows.Foundation.Rect fieldBounds;
@@ -42,24 +43,21 @@ namespace NuXe
             int request = ++keyboardRequest;
             try
             {
-                // Allow the pointer release and any pending pane dismissal to finish.
-                foreach (int delay in new[] { 100, 250 })
+                // Only an explicit tap inside an already focused popup field may
+                // request the pane. A dismissal cancels this one pending request.
+                await Task.Delay(100);
+                if (request != keyboardRequest || epoch != fieldEpoch || !engineFieldFocused ||
+                    inputHost == null || inputHost.View == IntPtr.Zero || !HiddenInput.IsEnabled ||
+                    popups.Count == 0 || inputHost != popups[popups.Count - 1]) return;
+                if (HiddenInput.FocusState == FocusState.Unfocused)
                 {
-                    await Task.Delay(delay);
-                    if (request != keyboardRequest || epoch != fieldEpoch || !engineFieldFocused ||
-                        inputHost == null || inputHost.View == IntPtr.Zero || !HiddenInput.IsEnabled ||
-                        inputHost != (popups.Count == 0 ? main : popups[popups.Count - 1])) return;
-                    if (HiddenInput.FocusState == FocusState.Unfocused)
-                    {
-                        suppressBlurNotify = true;
-                        try { HiddenInput.Focus(FocusState.Programmatic); }
-                        finally { suppressBlurNotify = false; }
-                    }
-                    var pane = InputPane.GetForCurrentView();
-                    if (pane.Visible && HiddenInput.FocusState != FocusState.Unfocused) return;
-                    bool accepted = pane.TryShow();
-                    Log.Write("input", "keyboard request accepted=" + accepted + " popup=" + inputHost.IsPopup);
+                    suppressBlurNotify = true;
+                    try { HiddenInput.Focus(FocusState.Programmatic); }
+                    finally { suppressBlurNotify = false; }
                 }
+                if (request != keyboardRequest || epoch != fieldEpoch) return;
+                var pane = InputPane.GetForCurrentView();
+                if (!pane.Visible) Log.Write("input", "popup keyboard requested=" + pane.TryShow());
             }
             catch (Exception ex) { Log.Write("input", "keyboard request failed " + ex.HResult); }
         }
@@ -84,6 +82,7 @@ namespace NuXe
                 var inputPane = InputPane.GetForCurrentView();
                 inputPane.Showing += (s, a) =>
                 {
+                    paneHiding = false;
                     DateTime now = DateTime.UtcNow;
                     inputScrollUntil = now.AddMilliseconds(1100);
                     nextInputScrollAt = now;
@@ -91,6 +90,9 @@ namespace NuXe
                 };
                 inputPane.Hiding += (s, a) =>
                 {
+                    paneHiding = true;
+                    keyboardRequest++;
+                    fieldEpoch++;
                     DateTime now = DateTime.UtcNow;
                     double sinceHide = (now - programmaticHideAt).TotalMilliseconds;
                     if (sinceHide > ProgrammaticHideWindowMs) programmaticHides = 0;
@@ -106,11 +108,9 @@ namespace NuXe
                         double sinceTouch = inputHost.Input == null ? 99999 : (now - inputHost.Input.LastTouchAt).TotalMilliseconds;
                         if (sinceTouch < 700)
                         {
-                            // A page tap made the hidden TextBox lose focus and the OS started
-                            // hiding the keyboard even though X's field is still focused. Keep
-                            // the engine field focused and bring the input back.
-                            Log.Write("input", "pane hiding after page touch (" + ((int)sinceTouch) + "ms): keep field, refocus");
-                            var ignored = RestoreKeyboardAsync(fieldEpoch);
+                            // Leave the DOM focus intact until WebKit handles the tap.
+                            // Never reopen the keyboard in response to Hiding.
+                            Log.Write("input", "pane hidden during touch");
                             return;
                         }
                         // The user dismissed the keyboard (Back / system gesture): tell the engine
@@ -218,13 +218,9 @@ namespace NuXe
                 " wasEnabled=" + wasEnabled + " focus=" + focused + " state=" + HiddenInput.FocusState);
             if (HiddenInput.FocusState == FocusState.Unfocused)
             {
-                var ignored = RetryHiddenInputFocusAsync(host);
+                var ignored = RetryHiddenInputFocusAsync(host, fieldEpoch);
             }
             DateTime now = DateTime.UtcNow;
-            if (host.Input != null && (now - host.Input.LastTouchAt).TotalMilliseconds < 700)
-            {
-                var keyboard = RestoreKeyboardAsync(fieldEpoch);
-            }
             inputScrollUntil = now.AddMilliseconds(1200);
             nextInputScrollAt = now;
             // Move the hidden input onto the field so the OS keeps the keyboard anchored sensibly.
@@ -237,12 +233,12 @@ namespace NuXe
             catch { }
         }
 
-        async Task RetryHiddenInputFocusAsync(ViewHost host)
+        async Task RetryHiddenInputFocusAsync(ViewHost host, int epoch)
         {
             try
             {
                 await Task.Delay(80);
-                if (!engineFieldFocused || inputHost != host) return;
+                if (epoch != fieldEpoch || !engineFieldFocused || inputHost != host) return;
                 if (HiddenInput.FocusState != FocusState.Unfocused) return;
                 if (!HiddenInput.IsEnabled) HiddenInput.IsEnabled = true;
                 suppressBlurNotify = true;
@@ -381,7 +377,7 @@ namespace NuXe
             try
             {
                 await Task.Delay(delayMs);
-                if (!engineFieldFocused || epoch != fieldEpoch) return;
+                if (paneHiding || !engineFieldFocused || epoch != fieldEpoch) return;
                 if (HiddenInput.FocusState != FocusState.Unfocused) return;
                 if (!HiddenInput.IsEnabled) return;
                 double sinceHide = (DateTime.UtcNow - programmaticHideAt).TotalMilliseconds;
