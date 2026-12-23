@@ -43,6 +43,7 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
+        const int ScriptNetDiag = 4;
         const int ScriptDiagBase = 500;
         const int ScriptProbeBase = 1000;
 
@@ -1007,6 +1008,10 @@ namespace NuXe
                     {
                         Log.Write("diag", "id=" + ev.Id + " status=" + ev.Number + " " + Log.Trim(ev.Text, 1200));
                     }
+                    else if (host != null && ev.Id == ScriptNetDiag)
+                    {
+                        Log.Write("console", "netdiag result status=" + ev.Number + " " + Log.Trim(ev.Text, 400));
+                    }
                     break;
                 case Osmosis.LW_EVENT_DIALOG:
                     if (host != null) HandleDialog(host, ev);
@@ -1056,9 +1061,9 @@ namespace NuXe
                     if (host != null) ClosePopup(host);
                     break;
                 case Osmosis.LW_EVENT_CONSOLE:
-                    if (Interlocked.Increment(ref consoleLogged) <= 300)
+                    if (Interlocked.Increment(ref consoleLogged) <= 1200)
                     {
-                        Log.Write("console", "level=" + ev.Number + " " + Log.Trim(ev.Text, 600) +
+                        Log.Write("console", "level=" + ev.Number + " " + Log.Trim(ev.Text, 2000) +
                             (string.IsNullOrEmpty(ev.Text2) ? "" : " @" + Log.Trim(ev.Text2, 200)));
                     }
                     break;
@@ -1125,6 +1130,7 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
+                SendNetDiag(host);
                 if (host == main)
                 {
                     host.NeedProbe = true;
@@ -1142,6 +1148,7 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
+                SendNetDiag(host);
                 if (host == main)
                 {
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -1260,6 +1267,12 @@ namespace NuXe
             if (host == null || host.View == IntPtr.Zero) return;
             double w = host.IsPopup ? Math.Max(1.0, Root.ActualWidth) : Math.Max(1.0, Surface.ActualWidth);
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
+        }
+
+        void SendNetDiag(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptNetDiag, Scripts.NetDiag); } catch { }
         }
 
         void SendProbe(ViewHost host)
