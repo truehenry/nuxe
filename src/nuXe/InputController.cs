@@ -49,6 +49,8 @@ namespace NuXe
         float lastZoomScale = 1.0f, lastZoomCx, lastZoomCy;
         Timer longPressTimer;
 
+        public DateTime LastTouchAt = DateTime.MinValue;
+
         public InputController(SwapChainPanel surface, Func<IntPtr> viewProvider)
         {
             this.surface = surface;
@@ -144,6 +146,7 @@ namespace NuXe
                 if (pt.PointerDevice.PointerDeviceType == PointerDeviceType.Mouse && !pt.Properties.IsLeftButtonPressed) return;
                 IntPtr view = viewProvider();
                 if (view == IntPtr.Zero) return;
+                LastTouchAt = DateTime.UtcNow;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = (float)pt.Position.X;
@@ -211,6 +214,7 @@ namespace NuXe
             {
                 IntPtr view = viewProvider();
                 if (view == IntPtr.Zero) return;
+                LastTouchAt = DateTime.UtcNow;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = (float)pt.Position.X;
@@ -264,6 +268,7 @@ namespace NuXe
             {
                 IntPtr view = viewProvider();
                 if (view == IntPtr.Zero) return;
+                LastTouchAt = DateTime.UtcNow;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = (float)pt.Position.X;
@@ -332,6 +337,7 @@ namespace NuXe
             {
                 IntPtr view = viewProvider();
                 if (view == IntPtr.Zero) return;
+                LastTouchAt = DateTime.UtcNow;
                 uint id = pt.PointerId;
                 ulong ts = pt.Timestamp;
                 float x = (float)pt.Position.X;

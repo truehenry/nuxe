@@ -62,6 +62,16 @@ namespace NuXe
                     }
                     if (engineFieldFocused && inputHost != null && inputHost.View != IntPtr.Zero)
                     {
+                        double sinceTouch = inputHost.Input == null ? 99999 : (now - inputHost.Input.LastTouchAt).TotalMilliseconds;
+                        if (sinceTouch < 700)
+                        {
+                            // A page tap made the hidden TextBox lose focus and the OS started
+                            // hiding the keyboard even though X's field is still focused. Keep
+                            // the engine field focused and bring the input back.
+                            Log.Write("input", "pane hiding after page touch (" + ((int)sinceTouch) + "ms): keep field, refocus");
+                            var ignored = RefocusHiddenInputAsync(fieldEpoch, 20);
+                            return;
+                        }
                         // The user dismissed the keyboard (Back / system gesture): tell the engine
                         // the field lost focus so its state matches the hidden keyboard.
                         Log.Write("input", "keyboard dismissed by user: blur engine field");
@@ -346,14 +356,14 @@ namespace NuXe
             // input after a short delay unless X itself blurred the field, the user
             // dismissed the keyboard, or we hid it programmatically.
             Log.Write("input", "hidden lostfocus while engine field focused -> schedule refocus");
-            var ignored = RefocusHiddenInputAsync(fieldEpoch);
+            var ignored = RefocusHiddenInputAsync(fieldEpoch, 40);
         }
 
-        async Task RefocusHiddenInputAsync(int epoch)
+        async Task RefocusHiddenInputAsync(int epoch, int delayMs = 40)
         {
             try
             {
-                await Task.Delay(140);
+                await Task.Delay(delayMs);
                 if (!engineFieldFocused || epoch != fieldEpoch) return;
                 if (HiddenInput.FocusState != FocusState.Unfocused) return;
                 if (!HiddenInput.IsEnabled) return;
