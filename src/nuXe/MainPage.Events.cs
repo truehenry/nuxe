@@ -663,27 +663,25 @@ namespace NuXe
         bool browserSignInPending;
         DateTime lastBrowserLaunch;
 
-        static bool IsGoogleAccountUrl(string url)
+        static bool TryGoogleAccountUri(string url, out Uri uri)
         {
-            Uri uri;
             return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
-                uri.IsDefaultPort && uri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
+                uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo) && uri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
         }
 
-        async void OpenXSignInInBrowser()
+        async void OpenGoogleSignInInBrowser(Uri login)
         {
             if (browserSignInPending && (DateTime.UtcNow - lastBrowserLaunch).TotalSeconds < 2) return;
             lastBrowserLaunch = DateTime.UtcNow;
             browserSignInPending = true;
-            // A Google popup needs its opener. Start the entire web flow in the default browser.
+            // Preserve the URL supplied by X, including its OAuth parameters. Never log it.
             try
             {
-                var login = new Uri("https://x.com/login");
                 var options = new LauncherOptions { IgnoreAppUriHandlers = true };
                 if (await Launcher.QueryUriSupportAsync(login, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available &&
                     await Launcher.LaunchUriAsync(login, options))
                 {
-                    Log.Immediate("window", "HTTPS sign-in launch accepted");
+                    Log.Immediate("window", "Google sign-in launch accepted");
                     return;
                 }
             }
@@ -693,7 +691,7 @@ namespace NuXe
             {
                 await new ContentDialog {
                     Title = "Couldn’t open the browser",
-                    Content = "Open x.com/login in Edge to continue with Google.",
+                    Content = "Windows could not open Google sign-in. Return to X and try again.",
                     PrimaryButtonText = "OK"
                 }.ShowAsync();
             }
@@ -704,11 +702,12 @@ namespace NuXe
         {
             string url = ev.Text ?? "";
             Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")));
-            if (opener != null && IsXDomainUrl(opener.Url) && IsGoogleAccountUrl(url))
+            Uri googleLogin;
+            if (opener != null && IsXDomainUrl(opener.Url) && TryGoogleAccountUri(url, out googleLogin))
             {
                 if (ev.Number == 1)
                     Osmosis.lw_window_reply(opener.View, ev.Id, IntPtr.Zero, 0, 0, 1f);
-                OpenXSignInInBrowser();
+                OpenGoogleSignInInBrowser(googleLogin);
                 return;
             }
             if (ev.Number == 0)

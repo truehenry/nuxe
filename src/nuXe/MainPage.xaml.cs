@@ -965,11 +965,12 @@ namespace NuXe
                 case Osmosis.LW_EVENT_URL:
                     if (host != null)
                     {
-                        if (host.IsPopup && IsGoogleAccountUrl(ev.Text) && main != null && IsXDomainUrl(main.Url))
+                        Uri googleLogin;
+                        if (host.IsPopup && main != null && IsXDomainUrl(main.Url) && TryGoogleAccountUri(ev.Text, out googleLogin))
                         {
                             host.AuthFlow = false;
                             ClosePopup(host);
-                            OpenXSignInInBrowser();
+                            OpenGoogleSignInInBrowser(googleLogin);
                             break;
                         }
                         host.Url = ev.Text;
