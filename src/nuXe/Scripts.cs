@@ -215,8 +215,7 @@ namespace NuXe
 ";
         }
 
-        public const string NetDiag = @"
-(function(){
+        public const string NetDiag = @"(function(){
   try {
     if (window.__nuxeNetDiag) return 'already';
     window.__nuxeNetDiag = true;
@@ -568,7 +567,13 @@ namespace NuXe
         if (show) {
           var bd = '';
           try { bd = (init && init.body != null) ? describeBody(init.body) : ''; } catch (e) {}
-          log('F> ' + method + ' ' + clip(url, 220) + ' tx=' + (tx ? '1' : '0') + (bd ? ' body=[' + bd + ']' : ''));
+          var hn = '';
+          try {
+            var hh = (init && init.headers);
+            if (hh && typeof hh.forEach === 'function') { var an = []; hh.forEach(function(v, k){ an.push(k); }); hn = an.join(','); }
+            else if (hh && typeof hh === 'object') { hn = Object.keys(hh).join(','); }
+          } catch (e) {}
+          log('F> ' + method + ' ' + clip(url, 220) + ' tx=' + (tx ? '1' : '0') + (hn ? ' h=[' + hn + ']' : '') + (bd ? ' body=[' + bd + ']' : ''));
         }
         return origFetch.apply(this, arguments).then(function(resp) {
           if (show) {
@@ -666,6 +671,49 @@ namespace NuXe
         } catch (e) {}
       }, true);
     } catch (e) {}
+
+    try {
+      var hnames = [];
+      var oh = origFetch;
+      log('cookies ' + String(document.cookie || '').split(';').map(function(x){ return x.trim().split('=')[0]; }).filter(Boolean).join(','));
+    } catch (e) {}
+    try {
+      var extra = [];
+      extra.push('webglCtx=' + (typeof WebGLRenderingContext) + '/' + (typeof WebGL2RenderingContext));
+      var cg = document.createElement('canvas');
+      var gerr = '';
+      cg.addEventListener('webglcontextcreationerror', function(ev){ gerr = (ev && (ev.statusMessage || ev.message)) || 'evt'; });
+      var g1 = null, g2 = null;
+      try { g1 = cg.getContext('webgl'); } catch (e1) { gerr += ' throw1=' + (e1 && e1.name); }
+      try { var cg2 = document.createElement('canvas'); g2 = cg2.getContext('webgl2') || cg2.getContext('experimental-webgl'); } catch (e2) { gerr += ' throw2=' + (e2 && e2.name); }
+      extra.push('webgl=' + !!g1 + '/' + !!g2 + ' gerr=' + gerr);
+      try { extra.push('gl=' + (g1 ? g1.getParameter(g1.VENDOR) + ',' + g1.getParameter(g1.RENDERER) + ',' + g1.getParameter(g1.VERSION) : 'none')); } catch (e3) {}
+      var ac = window.AudioContext || window.webkitAudioContext;
+      var osc = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+      extra.push('audio=' + (typeof ac) + '/' + (typeof osc));
+      extra.push('offscreen=' + (typeof OffscreenCanvas) + ' rtc=' + (typeof RTCPeerConnection) + ' authn=' + (typeof PublicKeyCredential) + ' wake=' + (typeof WakeLock));
+      extra.push('speech=' + (typeof webkitSpeechRecognition) + ' speechSyn=' + (typeof speechSynthesis) + ' gamepad=' + (typeof Gamepad) + ' bt=' + (typeof Bluetooth) + ' usb=' + (typeof USB));
+      extra.push('payment=' + (typeof PaymentRequest) + ' xr=' + (typeof XRSystem) + ' gpu=' + (typeof navigator.gpu) + ' cred=' + (typeof Credential));
+      extra.push('devmem=' + navigator.deviceMemory + ' concurrency=' + navigator.hardwareConcurrency + ' standalone=' + navigator.standalone + ' appbadge=' + (typeof navigator.clearAppBadge) + ' saf=' + (typeof window.safari));
+      extra.push('mcap=' + (typeof navigator.mediaCapabilities) + ' md=' + (typeof navigator.mediaDevices) + ' sw=' + (typeof navigator.serviceWorker) + ' notif=' + (typeof Notification) + '/' + (window.Notification ? Notification.permission : 'x'));
+      extra.push('databases=' + (window.indexedDB && typeof indexedDB.databases) + ' storage=' + (navigator.storage ? typeof navigator.storage.estimate + '/' + typeof navigator.storage.getDirectory : 'none') + ' fontcheck=' + (document.fonts ? typeof document.fonts.check + '/' + document.fonts.size : 'none'));
+      log('probe2 ' + extra.join(' '));
+    } catch (e) { log('probe2-err ' + e); }
+    try {
+      if (window.fetch) {
+        fetch('https://kittens.sh/api/all?n=' + Date.now(), { cache: 'no-store', credentials: 'omit' }).then(function(resp){
+          return resp.text().then(function(t){ return { st: resp.status, t: t }; });
+        }).then(function(o){
+          try {
+            var d = JSON.parse(o.t);
+            var h2 = d.http2 || {};
+            var hs = (h2.headers || []).map(function(pair){ return pair[0] + '=' + String(pair[1]).slice(0, 160); }).join(' ; ');
+            log('kitst=' + o.st + ' ja3=' + d.ja3_hash + ' ja4=' + d.ja4 + ' proto=' + d.protocol + ' ak=' + h2.akamai_fingerprint_hash + ' h2set=' + JSON.stringify(h2.settings || []) + ' porder=' + JSON.stringify(h2.pseudo_header_order || []) + ' hdrs=[' + hs + ']');
+          } catch (e4) { log('kittens-bad ' + clip(o.t, 300)); }
+        }, function(er){ log('kittens-err ' + clip((er && (er.name + ':' + er.message)) || er, 200)); });
+      }
+    } catch (e) {}
+
     log('installed ' + location.href);
     setTimeout(function(){ pageState('t5'); describeInputs('t5'); }, 5000);
     setTimeout(function(){ pageState('t12'); describeInputs('t12'); }, 12000);
@@ -674,6 +722,7 @@ namespace NuXe
     return 'err ' + e;
   }
 })()
+
 ";
 
         public static string BuildViewportScript(double cssWidth)
