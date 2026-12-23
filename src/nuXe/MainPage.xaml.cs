@@ -534,6 +534,7 @@ namespace NuXe
             initialising = true;
             try
             {
+                await DebugConfig.LoadAsync();
                 if (Surface.ActualWidth < 1)
                 {
                     // Layout has not run yet; try again shortly.

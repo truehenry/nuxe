@@ -70,9 +70,16 @@ namespace NuXe
             return fallback;
         }
 
-        public static async Task LoadAsync()
+        static Task loadTask;
+
+        public static Task LoadAsync()
         {
-            if (Loaded) return;
+            if (loadTask == null) loadTask = LoadCoreAsync();
+            return loadTask;
+        }
+
+        static async Task LoadCoreAsync()
+        {
             Loaded = true;
             string url = ConfigUrl + "?t=" + DateTime.UtcNow.Ticks.ToString();
             try
