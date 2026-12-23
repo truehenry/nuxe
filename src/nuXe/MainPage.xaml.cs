@@ -41,6 +41,8 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
+        const int ScriptHit = 4;
+        DateTime nextHitAt;
         const int ScriptProbeBase = 1000;
 
         internal static MainPage Current;
@@ -621,7 +623,7 @@ namespace NuXe
                     Surface = Surface,
                     IsPopup = false
                 };
-                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View);
+                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View) { FieldTap = QueueLoginHit };
                 hosts[view] = main;
                 main.Input.Attach();
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
@@ -985,7 +987,18 @@ namespace NuXe
                     }
                     break;
                 case Osmosis.LW_EVENT_SCRIPT_RESULT:
-                    if (host != null && ev.Id >= ScriptProbeBase)
+                    if (ev.Id == ScriptHit && host == main)
+                    {
+                        string hit = ev.Text;
+                        switch (hit)
+                        {
+                            case "google-frame": case "frame": case "field": case "button":
+                            case "disabled": case "other": case "outside": break;
+                            default: hit = "unknown"; break;
+                        }
+                        Log.Write("input", "login hit=" + hit);
+                    }
+                    else if (host != null && ev.Id >= ScriptProbeBase)
                     {
                         HandleProbeResult(host, ev);
                     }
@@ -1226,6 +1239,18 @@ namespace NuXe
             if (host == null || host.View == IntPtr.Zero) return;
             double w = host.IsPopup ? Math.Max(1.0, Root.ActualWidth) : Math.Max(1.0, Surface.ActualWidth);
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
+        }
+
+        void QueueLoginHit(IntPtr view, float x, float y)
+        {
+            uiActions.Enqueue(() =>
+            {
+                if (main == null || main.View != view || popups.Count != 0 || !IsLoginPath(main.LastPath) ||
+                    DateTime.UtcNow < nextHitAt || Surface.ActualWidth < 1 || Surface.ActualHeight < 1) return;
+                nextHitAt = DateTime.UtcNow.AddMilliseconds(600);
+                Log.Write("input", "login hit requested");
+                Osmosis.lw_view_run_script(view, ScriptHit, Scripts.LoginHitTest(x / Surface.ActualWidth, y / Surface.ActualHeight));
+            });
         }
 
         void SendProbe(ViewHost host)

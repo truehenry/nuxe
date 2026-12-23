@@ -85,12 +85,13 @@ namespace NuXe
                     paneHiding = false;
                     DateTime now = DateTime.UtcNow;
                     inputScrollUntil = now.AddMilliseconds(1100);
-                    nextInputScrollAt = now;
+                    nextInputScrollAt = now.AddMilliseconds(240);
                     Log.Write("input", "pane showing occluded=" + a.OccludedRect + " fieldFocused=" + engineFieldFocused);
                 };
                 inputPane.Hiding += (s, a) =>
                 {
                     paneHiding = true;
+                    inputScrollUntil = DateTime.MinValue;
                     keyboardRequest++;
                     fieldEpoch++;
                     DateTime now = DateTime.UtcNow;
@@ -184,6 +185,7 @@ namespace NuXe
             currentEnterAction = ev.EnterAction;
             if (ev.FieldKind == Osmosis.LW_FIELD_NONE)
             {
+                inputScrollUntil = DateTime.MinValue;
                 engineFieldFocused = false;
                 hideInputAt = DateTime.UtcNow.AddMilliseconds(HideInputDelayMs);
                 Log.Write("input", "field blur host=" + (host.IsPopup ? "popup" : "main") + " -> hide in " + HideInputDelayMs + "ms");
@@ -222,7 +224,7 @@ namespace NuXe
             }
             DateTime now = DateTime.UtcNow;
             inputScrollUntil = now.AddMilliseconds(1200);
-            nextInputScrollAt = now;
+            nextInputScrollAt = now.AddMilliseconds(240);
             // Move the hidden input onto the field so the OS keeps the keyboard anchored sensibly.
             try
             {
@@ -284,7 +286,8 @@ namespace NuXe
             }
             if (now >= nextInputScrollAt && inputHost != null && inputHost.View != IntPtr.Zero)
             {
-                nextInputScrollAt = now.AddMilliseconds(350);
+                inputScrollUntil = DateTime.MinValue;
+                if (!engineFieldFocused || paneHiding || !InputPane.GetForCurrentView().Visible) return;
                 try { Osmosis.lw_view_run_script(inputHost.View, ScriptScroll, Scripts.ScrollActive); } catch { }
             }
         }

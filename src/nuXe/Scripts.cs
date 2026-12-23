@@ -13,12 +13,28 @@ namespace NuXe
   try {
     var e = document.activeElement;
     if (!e || e === document.body || e === document.documentElement) return 'noactive';
-    try { e.scrollIntoView({ block: 'center', inline: 'nearest' }); }
+    var r = e.getBoundingClientRect();
+    if (r.height < 2 || r.width < 2 || (r.top >= 0 && r.bottom <= window.innerHeight)) return 'visible';
+    try { e.scrollIntoView({ block: 'nearest', inline: 'nearest' }); }
     catch (x) { try { e.scrollIntoView(true); } catch (y) {} }
     return 'scrolled';
   } catch (err) { return 'err'; }
 })()
 ";
+
+        // Only return a fixed category, never field contents or frame URLs.
+        public static string LoginHitTest(double x, double y)
+        {
+            return @"(function(){
+  var v = window.visualViewport;
+  var e = document.elementFromPoint(__X__ * (v ? v.width : innerWidth), __Y__ * (v ? v.height : innerHeight));
+  if (!e) return 'outside';
+  if (e.tagName === 'IFRAME') return new URL(e.src, location.href).hostname === 'accounts.google.com' ? 'google-frame' : 'frame';
+  var b = e.closest('button,[role=button],a');
+  if (b) return b.disabled || b.getAttribute('aria-disabled') === 'true' ? 'disabled' : 'button';
+  return e.closest('input,textarea') ? 'field' : 'other';
+})()".Replace("__X__", x.ToString(CultureInfo.InvariantCulture)).Replace("__Y__", y.ToString(CultureInfo.InvariantCulture));
+        }
 
         public const string Probe = @"
 (function(){
