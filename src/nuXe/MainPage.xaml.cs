@@ -32,7 +32,8 @@ namespace NuXe
     public sealed partial class MainPage : Page
     {
         const string HomeUrl = "https://x.com/";
-        static string StartUrl { get { return string.IsNullOrEmpty(DebugConfig.StartUrl) ? HomeUrl : DebugConfig.StartUrl; } }
+        const string LoginUrl = "https://x.com/i/jf/onboarding/web?mode=login&redirect_after_login=%2F";
+        string StartUrl { get { return likelySignedIn ? HomeUrl : LoginUrl; } }
         // X's logged-out iOS page treats a Safari 17+ user agent without Safari-only
         // JS globals as an in-app webview and redirects to the iOS x-safari-https
         // scheme, which this engine cannot open. Reporting a genuine iOS 16.6 Safari
@@ -472,7 +473,6 @@ namespace NuXe
             Log.Write("ui", "PageLoaded root=" + Root.ActualWidth + "x" + Root.ActualHeight + " surface=" + Surface.ActualWidth + "x" + Surface.ActualHeight);
             try
             {
-                await DebugConfig.LoadAsync();
                 ShowSplashInitial();
                 ApplySystemUi();
                 SetupNetwork();
@@ -534,7 +534,6 @@ namespace NuXe
             initialising = true;
             try
             {
-                await DebugConfig.LoadAsync();
                 if (Surface.ActualWidth < 1)
                 {
                     // Layout has not run yet; try again shortly.
@@ -602,7 +601,7 @@ namespace NuXe
                     Osmosis.Initialized = true;
                     initialised = true;
                     engineStartedAt = DateTime.UtcNow;
-                    try { Osmosis.lw_trace_enable(DebugConfig.EnableTrace ? 1 : 0); Log.Write("engine", "trace " + (DebugConfig.EnableTrace ? "enabled" : "disabled")); }
+                    try { Osmosis.lw_trace_enable(1); Log.Write("engine", "trace enabled"); }
                     catch (Exception ex) { Log.Error("engine", "trace enable", ex); }
                     try { Osmosis.lw_command("bytecode"); Log.Write("engine", "bytecode cache disabled"); }
                     catch (Exception ex) { Log.Error("engine", "bytecode command", ex); }
@@ -843,9 +842,9 @@ namespace NuXe
                     if (!host.IsPopup && host.NeedProbe && now >= host.NextProbeAt)
                     {
                         host.NextProbeAt = now.AddMilliseconds(450);
-                        if (DebugConfig.EnableProbe) SendProbe(host);
+                        SendProbe(host);
                     }
-                    if (!host.IsPopup && DebugConfig.EnableDiag && host.DiagAt != DateTime.MinValue && now >= host.DiagAt && host.DiagCount < 4)
+                    if (!host.IsPopup && host.DiagAt != DateTime.MinValue && now >= host.DiagAt && host.DiagCount < 4)
                     {
                         host.DiagCount++;
                         host.DiagAt = now.AddSeconds(host.DiagCount == 1 ? 4 : 8);
@@ -1008,10 +1007,6 @@ namespace NuXe
                     {
                         Log.Write("diag", "id=" + ev.Id + " status=" + ev.Number + " " + Log.Trim(ev.Text, 1200));
                     }
-                    else if (host != null && ev.Id >= 20 && ev.Id < 40)
-                    {
-                        Log.Write("cfg", "script id=" + ev.Id + " status=" + ev.Number + " " + Log.Trim(ev.Text, 300));
-                    }
                     break;
                 case Osmosis.LW_EVENT_DIALOG:
                     if (host != null) HandleDialog(host, ev);
@@ -1130,7 +1125,6 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
-                SendDebugScripts(host);
                 if (host == main)
                 {
                     host.NeedProbe = true;
@@ -1148,13 +1142,12 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
-                SendDebugScripts(host);
                 if (host == main)
                 {
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
                     host.NeedProbe = true;
                     host.NextProbeAt = DateTime.UtcNow;
-                    if (DebugConfig.EnableDiag) host.DiagAt = DateTime.UtcNow.AddSeconds(2 + DebugConfig.DiagDelaySec);
+                    host.DiagAt = DateTime.UtcNow.AddSeconds(2);
                     host.DiagCount = 0;
                     if (splashActive && !splashRevealing && !revealFading && !likelySignedIn)
                     {
@@ -1259,45 +1252,14 @@ namespace NuXe
         void SendThemeScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            if (!DebugConfig.EnableTheme) return;
             try { Osmosis.lw_view_run_script(host.View, ScriptTheme, Scripts.ThemeScript(currentDark)); } catch { }
         }
 
         void SendViewportScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            if (!DebugConfig.EnableViewport) return;
             double w = host.IsPopup ? Math.Max(1.0, Root.ActualWidth) : Math.Max(1.0, Surface.ActualWidth);
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
-        }
-
-        void SendDebugScripts(ViewHost host)
-        {
-            if (host == null || host.View == IntPtr.Zero) return;
-            try
-            {
-                if (!string.IsNullOrEmpty(DebugConfig.FontMode) && DebugConfig.FontMode != "default")
-                {
-                    Osmosis.lw_view_run_script(host.View, 20, Scripts.FontScript(DebugConfig.FontMode));
-                    Log.Write("cfg", "sent fontMode=" + DebugConfig.FontMode);
-                }
-                if (DebugConfig.BlockGsi)
-                {
-                    Osmosis.lw_view_run_script(host.View, 21, Scripts.GsiScript);
-                    Log.Write("cfg", "sent blockGsi");
-                }
-                if (!string.IsNullOrEmpty(DebugConfig.ExtraCss))
-                {
-                    Osmosis.lw_view_run_script(host.View, 22, Scripts.ExtraCssScript(DebugConfig.ExtraCss));
-                    Log.Write("cfg", "sent extraCss len=" + DebugConfig.ExtraCss.Length);
-                }
-                if (!string.IsNullOrEmpty(DebugConfig.ExtraJs))
-                {
-                    Osmosis.lw_view_run_script(host.View, 23, DebugConfig.ExtraJs);
-                    Log.Write("cfg", "sent extraJs len=" + DebugConfig.ExtraJs.Length);
-                }
-            }
-            catch (Exception ex) { Log.Error("cfg", "SendDebugScripts", ex); }
         }
 
         void SendProbe(ViewHost host)
@@ -1329,13 +1291,7 @@ namespace NuXe
                 bool dark = GetBool(obj, "dark");
                 string bg = GetString(obj, "background");
                 string path = GetString(obj, "path");
-                string prevPath = host.LastPath;
                 host.LastPath = path;
-                if (!string.IsNullOrEmpty(path) && path != prevPath)
-                {
-                    Log.Write("cfg", "path changed " + (prevPath ?? "") + " -> " + path + " -> resend debug scripts");
-                    SendDebugScripts(host);
-                }
                 host.Ready = ready;
                 host.NativeSplash = nativeSplash;
                 host.SignedOut = signedOut;
@@ -1370,7 +1326,9 @@ namespace NuXe
                     {
                         BeginSplashFadeOut(150);
                     }
-                    host.NeedProbe = false;
+                    // Keep probing slowly so a successful login on the same document
+                    // (SPA transition to the timeline) is detected and remembered.
+                    host.NextProbeAt = DateTime.UtcNow.AddMilliseconds(1500);
                     return;
                 }
                 if (signedOut && !ready)
@@ -1472,7 +1430,7 @@ namespace NuXe
         {
             if (string.IsNullOrEmpty(path)) return false;
             string p = path.ToLowerInvariant();
-            return p.StartsWith("/i/flow/login") || p.StartsWith("/login") || p.StartsWith("/account/access") || p.StartsWith("/i/flow/signup");
+            return p.StartsWith("/i/flow/login") || p.StartsWith("/login") || p.StartsWith("/account/access") || p.StartsWith("/i/flow/signup") || p.StartsWith("/i/jf/onboarding");
         }
 
         static bool IsNearNeutral(string color)

@@ -50,7 +50,6 @@
     <Compile Include="MainPage.Platform.cs">
       <DependentUpon>MainPage.xaml</DependentUpon>
     </Compile>
-    <Compile Include="DebugConfig.cs" />
     <Compile Include="InputController.cs" />
     <Compile Include="Log.cs" />
     <Compile Include="Osmosis.cs" />

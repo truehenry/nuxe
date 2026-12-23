@@ -178,11 +178,6 @@ namespace NuXe
             DateTime now = DateTime.UtcNow;
             inputScrollUntil = now.AddMilliseconds(1200);
             nextInputScrollAt = now;
-            if (!string.IsNullOrEmpty(DebugConfig.TypeText) && !debugTyped)
-            {
-                debugTyped = true;
-                var ignored = DebugTypeTextAsync(fieldEpoch);
-            }
             // Move the hidden input onto the field so the OS keeps the keyboard anchored sensibly.
             try
             {
@@ -191,33 +186,6 @@ namespace NuXe
                 HiddenInput.Margin = new Thickness(Math.Min(x, Math.Max(0, Root.ActualWidth - 8)), Math.Min(y, Math.Max(0, Root.ActualHeight - 8)), 0, 0);
             }
             catch { }
-        }
-
-        bool debugTyped;
-
-        async Task DebugTypeTextAsync(int epoch)
-        {
-            try
-            {
-                string text = DebugConfig.TypeText ?? "";
-                Log.Write("cfg", "simulate typing " + text.Length + " chars");
-                await Task.Delay(700);
-                for (int i = 0; i < text.Length; i++)
-                {
-                    if (!engineFieldFocused || epoch != fieldEpoch) { Log.Write("cfg", "simulate typing aborted at " + i); return; }
-                    try { HiddenInput.Text = HiddenInput.Text + text[i]; } catch { }
-                    await Task.Delay(120);
-                }
-                Log.Write("cfg", "simulate typing done textLen=" + HiddenInput.Text.Length);
-                if (DebugConfig.AutoEnter)
-                {
-                    await Task.Delay(500);
-                    if (!engineFieldFocused || epoch != fieldEpoch) { Log.Write("cfg", "simulate enter aborted"); return; }
-                    try { HiddenInput.Text = HiddenInput.Text + "\n"; } catch { }
-                    Log.Write("cfg", "simulate enter newline");
-                }
-            }
-            catch (Exception ex) { Log.Error("cfg", "DebugTypeTextAsync", ex); }
         }
 
         async Task RetryHiddenInputFocusAsync(ViewHost host)
@@ -270,7 +238,6 @@ namespace NuXe
             if (now >= nextInputScrollAt && inputHost != null && inputHost.View != IntPtr.Zero)
             {
                 nextInputScrollAt = now.AddMilliseconds(350);
-                if (!DebugConfig.EnableScroll) return;
                 try { Osmosis.lw_view_run_script(inputHost.View, ScriptScroll, Scripts.ScrollActive); } catch { }
             }
         }
