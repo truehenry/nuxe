@@ -745,10 +745,10 @@ namespace NuXe
             CheckSystemTheme();
             if (main != null && main.View != IntPtr.Zero)
             {
-                if (edgeSignInPending)
+                if (browserSignInPending)
                 {
-                    edgeSignInPending = false;
-                    Log.Write("window", "resumed after Edge");
+                    browserSignInPending = false;
+                    Log.Write("window", "resumed after browser handoff");
                     main.NeedProbe = true;
                     main.NextProbeAt = DateTime.UtcNow;
                 }
@@ -969,7 +969,7 @@ namespace NuXe
                         {
                             host.AuthFlow = false;
                             ClosePopup(host);
-                            OpenXSignInInEdge();
+                            OpenXSignInInBrowser();
                             break;
                         }
                         host.Url = ev.Text;

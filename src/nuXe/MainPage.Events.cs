@@ -660,8 +660,8 @@ namespace NuXe
             catch { return false; }
         }
 
-        bool edgeSignInPending;
-        DateTime lastEdgeLaunch;
+        bool browserSignInPending;
+        DateTime lastBrowserLaunch;
 
         static bool IsGoogleAccountUrl(string url)
         {
@@ -670,31 +670,34 @@ namespace NuXe
                 uri.IsDefaultPort && uri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
         }
 
-        async void OpenXSignInInEdge()
+        async void OpenXSignInInBrowser()
         {
-            if (edgeSignInPending && (DateTime.UtcNow - lastEdgeLaunch).TotalSeconds < 2) return;
-            lastEdgeLaunch = DateTime.UtcNow;
-            edgeSignInPending = true;
-            // A Google popup needs its opener. Start the entire web flow in Edge.
+            if (browserSignInPending && (DateTime.UtcNow - lastBrowserLaunch).TotalSeconds < 2) return;
+            lastBrowserLaunch = DateTime.UtcNow;
+            browserSignInPending = true;
+            // A Google popup needs its opener. Start the entire web flow in the default browser.
             try
             {
-                if (await Launcher.LaunchUriAsync(new Uri("microsoft-edge:https://x.com/login")))
+                var login = new Uri("https://x.com/login");
+                var options = new LauncherOptions { IgnoreAppUriHandlers = true };
+                if (await Launcher.QueryUriSupportAsync(login, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available &&
+                    await Launcher.LaunchUriAsync(login, options))
                 {
-                    Log.Immediate("window", "Edge launched for X sign-in");
+                    Log.Immediate("window", "HTTPS sign-in launch accepted");
                     return;
                 }
             }
-            catch (Exception ex) { Log.Write("window", "Edge launch failed " + ex.HResult); }
-            edgeSignInPending = false;
+            catch (Exception ex) { Log.Write("window", "Browser launch failed " + ex.HResult); }
+            browserSignInPending = false;
             try
             {
                 await new ContentDialog {
-                    Title = "Couldn’t open Microsoft Edge",
+                    Title = "Couldn’t open the browser",
                     Content = "Open x.com/login in Edge to continue with Google.",
                     PrimaryButtonText = "OK"
                 }.ShowAsync();
             }
-            catch (Exception ex) { Log.Write("window", "Edge prompt failed " + ex.HResult); }
+            catch (Exception ex) { Log.Write("window", "Browser prompt failed " + ex.HResult); }
         }
 
         void HandleNewWindow(ViewHost opener, EngineEvent ev)
@@ -705,7 +708,7 @@ namespace NuXe
             {
                 if (ev.Number == 1)
                     Osmosis.lw_window_reply(opener.View, ev.Id, IntPtr.Zero, 0, 0, 1f);
-                OpenXSignInInEdge();
+                OpenXSignInInBrowser();
                 return;
             }
             if (ev.Number == 0)
@@ -847,7 +850,8 @@ namespace NuXe
                 if (!Uri.TryCreate(url, UriKind.Absolute, out uri)) return;
                 if (uri.Scheme != "http" && uri.Scheme != "https" && uri.Scheme != "mailto" && uri.Scheme != "tel")
                 {
-                    // Keep custom app schemes contained to the platform launcher only.
+                    Log.Write("window", "Skipped unsupported external link");
+                    return;
                 }
                 bool ok = await Launcher.LaunchUriAsync(uri);
                 Log.Write("window", "external launch ok=" + ok);

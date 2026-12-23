@@ -4,7 +4,7 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="mp uap">
-  <Identity Name="nuXe.Mobile" Publisher="CN=nuXe Development" Version="0.2.6.7" ProcessorArchitecture="arm" />
+  <Identity Name="nuXe.Mobile" Publisher="CN=nuXe Development" Version="0.2.6.8" ProcessorArchitecture="arm" />
   <mp:PhoneIdentity PhoneProductId="97abc60c-9e31-407b-a7f9-c64ed6c62047" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
     <DisplayName>nuXe</DisplayName>
