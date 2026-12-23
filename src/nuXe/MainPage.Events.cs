@@ -660,56 +660,16 @@ namespace NuXe
             catch { return false; }
         }
 
-        bool browserSignInPending;
-        DateTime lastBrowserLaunch;
-
         static bool TryGoogleAccountUri(string url, out Uri uri)
         {
             return Uri.TryCreate(url, UriKind.Absolute, out uri) && uri.Scheme == "https" &&
                 uri.IsDefaultPort && string.IsNullOrEmpty(uri.UserInfo) && uri.Host.Equals("accounts.google.com", StringComparison.OrdinalIgnoreCase);
         }
 
-        async void OpenGoogleSignInInBrowser(Uri login)
-        {
-            if (browserSignInPending && (DateTime.UtcNow - lastBrowserLaunch).TotalSeconds < 2) return;
-            lastBrowserLaunch = DateTime.UtcNow;
-            browserSignInPending = true;
-            // Preserve the URL supplied by X, including its OAuth parameters. Never log it.
-            try
-            {
-                var options = new LauncherOptions { IgnoreAppUriHandlers = true };
-                if (await Launcher.QueryUriSupportAsync(login, LaunchQuerySupportType.Uri) == LaunchQuerySupportStatus.Available &&
-                    await Launcher.LaunchUriAsync(login, options))
-                {
-                    Log.Immediate("window", "Google sign-in launch accepted");
-                    return;
-                }
-            }
-            catch (Exception ex) { Log.Write("window", "Browser launch failed " + ex.HResult); }
-            browserSignInPending = false;
-            try
-            {
-                await new ContentDialog {
-                    Title = "Couldn’t open the browser",
-                    Content = "Windows could not open Google sign-in. Return to X and try again.",
-                    PrimaryButtonText = "OK"
-                }.ShowAsync();
-            }
-            catch (Exception ex) { Log.Write("window", "Browser prompt failed " + ex.HResult); }
-        }
-
         void HandleNewWindow(ViewHost opener, EngineEvent ev)
         {
             string url = ev.Text ?? "";
             Log.Write("window", "new window number=" + ev.Number + " id=" + ev.Id + " opener=" + (opener == null ? "null" : (opener.IsPopup ? "popup" : "main")));
-            Uri googleLogin;
-            if (opener != null && IsXDomainUrl(opener.Url) && TryGoogleAccountUri(url, out googleLogin))
-            {
-                if (ev.Number == 1)
-                    Osmosis.lw_window_reply(opener.View, ev.Id, IntPtr.Zero, 0, 0, 1f);
-                OpenGoogleSignInInBrowser(googleLogin);
-                return;
-            }
             if (ev.Number == 0)
             {
                 if (string.IsNullOrEmpty(url)) return;
@@ -725,6 +685,7 @@ namespace NuXe
                 }
                 return;
             }
+            // window.open requires a real WebKit child so the page keeps its opener.
             CreatePopup(opener, ev.Id, url);
         }
 
@@ -766,6 +727,12 @@ namespace NuXe
                 if (top != null && top.View != IntPtr.Zero)
                 {
                     try { Osmosis.lw_view_set_visible(top.View, 1); } catch { }
+                }
+                Uri google;
+                if (TryGoogleAccountUri(url, out google))
+                {
+                    Log.Write("window", "Google popup unavailable");
+                    return;
                 }
                 if (!string.IsNullOrEmpty(url))
                 {
@@ -827,12 +794,9 @@ namespace NuXe
                 main.ResizeAt = DateTime.UtcNow.AddMilliseconds(40);
                 if (host.AuthFlow)
                 {
+                    // Let X handle the popup result without replacing its document.
                     main.NeedProbe = true;
                     main.NextProbeAt = DateTime.UtcNow;
-                    if (main.SignedOut)
-                    {
-                        try { Osmosis.lw_view_load_url(main.View, HomeUrl); } catch { }
-                    }
                     if (splashActive && !splashRevealing && !revealFading)
                     {
                         splashStart = DateTime.UtcNow;

@@ -745,13 +745,6 @@ namespace NuXe
             CheckSystemTheme();
             if (main != null && main.View != IntPtr.Zero)
             {
-                if (browserSignInPending)
-                {
-                    browserSignInPending = false;
-                    Log.Write("window", "resumed after browser handoff");
-                    main.NeedProbe = true;
-                    main.NextProbeAt = DateTime.UtcNow;
-                }
                 try { Osmosis.lw_view_set_visible(main.View, popups.Count == 0 ? 1 : 0); } catch { }
             }
             if (geolocationWant > 0 && geolocator == null)
@@ -965,14 +958,6 @@ namespace NuXe
                 case Osmosis.LW_EVENT_URL:
                     if (host != null)
                     {
-                        Uri googleLogin;
-                        if (host.IsPopup && main != null && IsXDomainUrl(main.Url) && TryGoogleAccountUri(ev.Text, out googleLogin))
-                        {
-                            host.AuthFlow = false;
-                            ClosePopup(host);
-                            OpenGoogleSignInInBrowser(googleLogin);
-                            break;
-                        }
                         host.Url = ev.Text;
                         if (host.IsPopup && LooksLikeAuthUrl(ev.Text)) host.AuthFlow = true;
                     }
@@ -1065,7 +1050,8 @@ namespace NuXe
         {
             if (string.IsNullOrEmpty(url)) return false;
             string u = url.ToLowerInvariant();
-            return u.Contains("/i/flow/") || u.Contains("/login") || u.Contains("/oauth") || u.Contains("/session");
+            Uri google;
+            return TryGoogleAccountUri(url, out google) || u.Contains("/i/flow/") || u.Contains("/login") || u.Contains("/oauth") || u.Contains("/session");
         }
 
         void HandleLoadState(ViewHost host, EngineEvent ev)
