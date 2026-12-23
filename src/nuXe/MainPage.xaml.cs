@@ -43,6 +43,7 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
+        const int ScriptNetTrace = 4;
         const int ScriptDiagBase = 500;
         const int ScriptProbeBase = 1000;
 
@@ -1125,6 +1126,7 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
+                SendNetTrace(host);
                 if (host == main)
                 {
                     host.NeedProbe = true;
@@ -1142,6 +1144,7 @@ namespace NuXe
                 host.Failed = false;
                 SendThemeScript(host);
                 SendViewportScript(host);
+                SendNetTrace(host);
                 if (host == main)
                 {
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -1260,6 +1263,12 @@ namespace NuXe
             if (host == null || host.View == IntPtr.Zero) return;
             double w = host.IsPopup ? Math.Max(1.0, Root.ActualWidth) : Math.Max(1.0, Surface.ActualWidth);
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
+        }
+
+        void SendNetTrace(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero || host.IsPopup) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptNetTrace, Scripts.NetTrace); } catch { }
         }
 
         void SendProbe(ViewHost host)

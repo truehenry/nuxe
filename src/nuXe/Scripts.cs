@@ -113,6 +113,160 @@ namespace NuXe
 })()
 ";
 
+        public static string NetTrace
+        {
+            get
+            {
+                return @"
+(function(){
+  try {
+    if (window.__nuxeNetTrace) return 'already';
+    window.__nuxeNetTrace = true;
+    var count = 0;
+    function log(msg) {
+      if (count++ >= 120) return;
+      try { console.log('[nuxe-net] ' + msg); } catch (e) {}
+    }
+    function interesting(url) {
+      return /(api\.x\.com|\/1\.1\/|\/i\/api\/|graphql|onboarding|task\.json|arkose)/i.test(url || '');
+    }
+    function summarize(status, text) {
+      try {
+        var obj = JSON.parse(text);
+        var out = {};
+        if (obj && Array.isArray(obj.errors)) {
+          out.errors = obj.errors.slice(0, 4).map(function (e) {
+            return { code: e && e.code, message: e && e.message, kind: e && e.kind };
+          });
+        }
+        if (obj && typeof obj.error === 'string') out.error = obj.error.slice(0, 200);
+        if (obj && typeof obj.detail === 'string') out.detail = obj.detail.slice(0, 200);
+        if (obj && typeof obj.title === 'string') out.title = obj.title.slice(0, 200);
+        if (obj && typeof obj.message === 'string') out.message = obj.message.slice(0, 200);
+        if (Object.keys(out).length) return JSON.stringify(out).slice(0, 700);
+        if (status >= 400) return String(text || '').slice(0, 300);
+      } catch (e) {
+        if (status >= 400) return String(text || '').slice(0, 300);
+      }
+      return '';
+    }
+    try {
+      var env = {
+        ua: navigator.userAgent,
+        platform: navigator.platform,
+        lang: navigator.language,
+        tz: (typeof Intl !== 'undefined' && Intl.DateTimeFormat) ? Intl.DateTimeFormat().resolvedOptions().timeZone : '',
+        screen: screen.width + 'x' + screen.height + '@' + (window.devicePixelRatio || 1),
+        urlparse: typeof URL.parse,
+        withResolvers: typeof Promise.withResolvers,
+        subtle: !!(window.crypto && window.crypto.subtle),
+        webdriver: navigator.webdriver === true
+      };
+      log('env ' + JSON.stringify(env));
+    } catch (e) {}
+    var origFetch = window.fetch;
+    if (origFetch) {
+      window.fetch = function (input, init) {
+        var url = '';
+        try { url = typeof input === 'string' ? input : (input && input.url) || ''; } catch (e) {}
+        var method = (init && init.method) || (input && input.method) || 'GET';
+        var tx = false;
+        try {
+          var h = (init && init.headers) || (input && input.headers);
+          if (h && typeof h.has === 'function') tx = h.has('x-client-transaction-id');
+          else if (h && typeof h === 'object') {
+            for (var k in h) if (String(k).toLowerCase() === 'x-client-transaction-id') tx = true;
+          }
+        } catch (e) {}
+        var started = Date.now();
+        return origFetch.apply(this, arguments).then(function (resp) {
+          try {
+            if (interesting(url)) {
+              var st = resp.status;
+              var ct = (resp.headers && resp.headers.get) ? (resp.headers.get('content-type') || '') : '';
+              log('fetch ' + method + ' ' + url.slice(0, 200) + ' -> ' + st + ' tx=' + (tx ? '1' : '0') + ' ' + (Date.now() - started) + 'ms');
+              if (resp.clone && /json|text/.test(ct)) {
+                resp.clone().text().then(function (t) {
+                  var sm = summarize(st, t);
+                  if (sm) log('fetch-body ' + url.slice(0, 120) + ' -> ' + sm);
+                }, function () {});
+              }
+            }
+          } catch (e) {}
+          return resp;
+        }, function (err) {
+          try {
+            if (interesting(url)) log('fetch-fail ' + method + ' ' + url.slice(0, 200) + ' ' + String(err).slice(0, 140));
+          } catch (e) {}
+          throw err;
+        });
+      };
+    }
+    var origOpen = XMLHttpRequest && XMLHttpRequest.prototype.open;
+    var origSend = XMLHttpRequest && XMLHttpRequest.prototype.send;
+    var origSet = XMLHttpRequest && XMLHttpRequest.prototype.setRequestHeader;
+    if (origOpen && origSend) {
+      XMLHttpRequest.prototype.open = function (m, u) {
+        try { this.__nuxe = { method: m, url: String(u || ''), tx: false }; } catch (e) {}
+        return origOpen.apply(this, arguments);
+      };
+      if (origSet) {
+        XMLHttpRequest.prototype.setRequestHeader = function (name, value) {
+          try {
+            if (this.__nuxe && String(name).toLowerCase() === 'x-client-transaction-id') this.__nuxe.tx = true;
+          } catch (e) {}
+          return origSet.apply(this, arguments);
+        };
+      }
+      XMLHttpRequest.prototype.send = function () {
+        try {
+          var xhr = this;
+          var meta = xhr.__nuxe;
+          if (meta && interesting(meta.url)) {
+            var started = Date.now();
+            xhr.addEventListener('loadend', function () {
+              try {
+                log('xhr ' + meta.method + ' ' + meta.url.slice(0, 200) + ' -> ' + xhr.status + ' tx=' + (meta.tx ? '1' : '0') + ' ' + (Date.now() - started) + 'ms');
+                var rt = xhr.responseType;
+                if (!rt || rt === 'text') {
+                  var sm = summarize(xhr.status, xhr.responseText || '');
+                  if (sm) log('xhr-body ' + meta.url.slice(0, 120) + ' -> ' + sm);
+                }
+              } catch (e) {}
+            });
+          }
+        } catch (e) {}
+        return origSend.apply(this, arguments);
+      };
+    }
+    try {
+      window.addEventListener('error', function (ev) {
+        try {
+          var t = ev && ev.target;
+          if (t && (t.tagName === 'SCRIPT' || t.tagName === 'LINK')) {
+            var u = String(t.src || t.href || '');
+            if (!/twimg\.com/.test(u)) log('resource-error ' + u.slice(0, 200));
+          }
+        } catch (e) {}
+      }, true);
+    } catch (e) {}
+    try {
+      window.addEventListener('unhandledrejection', function (ev) {
+        try {
+          if (ev && ev.reason) log('reject ' + String((ev.reason && ev.reason.message) || ev.reason).slice(0, 220));
+        } catch (e) {}
+      });
+    } catch (e) {}
+    log('installed');
+    return 'ok';
+  } catch (e) {
+    return 'err ' + e;
+  }
+})()
+";
+            }
+        }
+
         public const string Diag = @"
 (function(){
   try {
