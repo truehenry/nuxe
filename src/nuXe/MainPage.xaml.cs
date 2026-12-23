@@ -5,6 +5,7 @@ using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using Windows.ApplicationModel;
@@ -45,6 +46,18 @@ namespace NuXe
         DateTime nextHitAt;
         const int ScriptProbeBase = 1000;
 
+        // Health watchdog: a tiny script round-trip proves the page's own JavaScript
+        // thread still runs. A view whose web process died keeps its last frame and
+        // silently swallows taps, so the only way to notice is a script that never returns.
+        const int ScriptHealth = 5;
+        const double HealthAfterSeconds = 3.0;
+        const double HealthTimeoutSeconds = 5.0;
+        DateTime healthSentAt = DateTime.MinValue;
+        DateTime nextHealthAt = DateTime.MinValue;
+        int healthMisses;
+        int healthRecoveries;
+        int consoleBudget = 150;
+
         internal static MainPage Current;
 
         sealed class ViewHost
@@ -72,6 +85,7 @@ namespace NuXe
             public DateTime ResizeAt = DateTime.MinValue;
             public string FirstFrameUrl;
             public bool AuthFlow;
+            public int ConsoleCount;
         }
 
         sealed class EngineEvent
@@ -744,6 +758,9 @@ namespace NuXe
 
         void OnResumedOnUi()
         {
+            healthSentAt = DateTime.MinValue;
+            nextHealthAt = DateTime.UtcNow.AddSeconds(HealthAfterSeconds);
+            healthMisses = 0;
             CheckSystemTheme();
             if (main != null && main.View != IntPtr.Zero)
             {
@@ -838,6 +855,31 @@ namespace NuXe
                     {
                         host.NextProbeAt = now.AddMilliseconds(450);
                         SendProbe(host);
+                    }
+                    if (host == main && host.View != IntPtr.Zero && host.Finished && !suspended)
+                    {
+                        if (healthSentAt == DateTime.MinValue)
+                        {
+                            if (now >= nextHealthAt) SendHealth(host);
+                        }
+                        else if ((now - healthSentAt).TotalSeconds >= HealthTimeoutSeconds)
+                        {
+                            // A script that never returns means the page's JavaScript
+                            // thread is gone: taps on the page are silently lost.
+                            healthMisses++;
+                            healthSentAt = DateTime.MinValue;
+                            nextHealthAt = now.AddSeconds(4);
+                            Log.Immediate("health", "no answer misses=" + healthMisses + " url=" + host.Url);
+                            if (healthMisses == 2)
+                            {
+                                try { Osmosis.lw_memory_pressure(1); } catch { }
+                            }
+                            else if (healthMisses >= 3)
+                            {
+                                healthMisses = 0;
+                                RecoverHungView(host);
+                            }
+                        }
                     }
                 }
             }
@@ -986,7 +1028,27 @@ namespace NuXe
                         HandleFieldUpdate(host, ev);
                     }
                     break;
+                case Osmosis.LW_EVENT_CONSOLE:
+                    if (host != null && host == main && host.ConsoleCount < consoleBudget)
+                    {
+                        host.ConsoleCount++;
+                        string msg = SanitizeConsole(ev.Text);
+                        Log.Write("con", "lvl=" + ev.Number + " " + msg + " @" + SanitizeConsole(ev.Text2));
+                    }
+                    break;
                 case Osmosis.LW_EVENT_SCRIPT_RESULT:
+                    if (ev.Id == ScriptHealth)
+                    {
+                        double ms = healthSentAt == DateTime.MinValue ? 0 : (DateTime.UtcNow - healthSentAt).TotalMilliseconds;
+                        healthSentAt = DateTime.MinValue;
+                        nextHealthAt = DateTime.UtcNow.AddSeconds(HealthAfterSeconds);
+                        if (healthMisses > 0 || ms > 2000)
+                        {
+                            Log.Immediate("health", "answer ms=" + ((int)ms) + " misses=" + healthMisses);
+                        }
+                        healthMisses = 0;
+                        break;
+                    }
                     if (ev.Id == ScriptHit && host == main)
                     {
                         string hit = ev.Text;
@@ -1087,8 +1149,11 @@ namespace NuXe
                 host.Failed = false;
                 host.ProbeId = 0;
                 host.NeedProbe = false;
+                host.ConsoleCount = 0;
                 if (host == main)
                 {
+                    healthSentAt = DateTime.MinValue;
+                    nextHealthAt = DateTime.UtcNow.AddSeconds(HealthAfterSeconds);
                     ErrorOverlay.Visibility = Visibility.Collapsed;
                 }
             }
@@ -1239,6 +1304,46 @@ namespace NuXe
             if (host == null || host.View == IntPtr.Zero) return;
             double w = host.IsPopup ? Math.Max(1.0, Root.ActualWidth) : Math.Max(1.0, Surface.ActualWidth);
             try { Osmosis.lw_view_run_script(host.View, ScriptViewport, Scripts.BuildViewportScript(w)); } catch { }
+        }
+
+        void SendHealth(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            healthSentAt = DateTime.UtcNow;
+            nextHealthAt = DateTime.MaxValue;
+            try { Osmosis.lw_view_run_script(host.View, ScriptHealth, Scripts.Ping); }
+            catch { healthSentAt = DateTime.MinValue; nextHealthAt = DateTime.UtcNow.AddSeconds(3); }
+        }
+
+        void RecoverHungView(ViewHost host)
+        {
+            string url = string.IsNullOrEmpty(host.Url) ? HomeUrl : host.Url;
+            healthRecoveries++;
+            Log.Immediate("health", "reload hung view #" + healthRecoveries + " url=" + url);
+            host.Finished = false;
+            host.Committed = false;
+            host.Failed = false;
+            host.NeedProbe = false;
+            host.ConsoleCount = 0;
+            healthSentAt = DateTime.MinValue;
+            nextHealthAt = DateTime.UtcNow.AddSeconds(6);
+            try { Osmosis.lw_memory_pressure(1); } catch { }
+            try { Osmosis.lw_view_load_url(host.View, url); }
+            catch (Exception ex) { Log.Error("health", "reload", ex); }
+        }
+
+        static string SanitizeConsole(string text)
+        {
+            if (string.IsNullOrEmpty(text)) return "";
+            var sb = new StringBuilder(text.Length);
+            foreach (char c in text)
+            {
+                sb.Append(c == '\r' || c == '\n' || c == '\t' ? ' ' : (char.IsControl(c) ? ' ' : c));
+                if (sb.Length >= 180) break;
+            }
+            string s = sb.ToString().Trim();
+            // Never let a stray page message carry an address or a token into the log.
+            return s.Length > 0 && s.IndexOf('@') >= 0 ? s.Replace("@", "(at)") : s;
         }
 
         void QueueLoginHit(IntPtr view, float x, float y)
