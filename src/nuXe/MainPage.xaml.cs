@@ -745,7 +745,7 @@ namespace NuXe
             CheckSystemTheme();
             if (main != null && main.View != IntPtr.Zero)
             {
-                try { Osmosis.lw_view_set_visible(main.View, popups.Count == 0 ? 1 : 0); } catch { }
+                try { Osmosis.lw_view_set_visible(main.View, 1); } catch { }
             }
             if (geolocationWant > 0 && geolocator == null)
             {

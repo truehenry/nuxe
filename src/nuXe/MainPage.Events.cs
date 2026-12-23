@@ -704,12 +704,8 @@ namespace NuXe
             overlay.Children.Add(panel);
             PopupLayer.Children.Add(overlay);
 
-            ViewHost top = popups.Count > 0 ? popups[popups.Count - 1] : main;
-            if (top != null && top.View != IntPtr.Zero)
-            {
-                try { Osmosis.lw_view_set_visible(top.View, 0); } catch { }
-            }
-
+            // WebKit freezes hidden views. The popup needs a live opener for
+            // window.open and postMessage, so only cover it with the XAML overlay.
             IntPtr panelPtr = Marshal.GetIUnknownForObject(panel);
             IntPtr view;
             try
@@ -724,10 +720,6 @@ namespace NuXe
             if (view == IntPtr.Zero)
             {
                 try { PopupLayer.Children.Remove(overlay); } catch { }
-                if (top != null && top.View != IntPtr.Zero)
-                {
-                    try { Osmosis.lw_view_set_visible(top.View, 1); } catch { }
-                }
                 Uri google;
                 if (TryGoogleAccountUri(url, out google))
                 {
@@ -753,13 +745,13 @@ namespace NuXe
             host.Input = new InputController(panel, () => host.View) { FieldTap = QueueFieldTap };
             hosts[view] = host;
             popups.Add(host);
-            host.Input.Attach();
-            try
-            {
-                Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
-                Osmosis.lw_view_set_visible(view, 1);
-            }
-            catch { }
+            // The main panel already owns an independent pointer source. Route
+            // short-lived popup input through the XAML dispatcher.
+            host.Input.Attach(useIndependentInput: false);
+            Log.Immediate("window", "popup input attached");
+            // The engine config already supplies the same user agent to child views.
+            Osmosis.lw_view_set_visible(view, 1);
+            Log.Immediate("window", "popup visible");
         }
 
         void ClosePopup(ViewHost host)

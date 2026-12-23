@@ -58,10 +58,15 @@ namespace NuXe
             this.viewProvider = viewProvider;
         }
 
-        public void Attach()
+        public void Attach(bool useIndependentInput = true)
         {
             if (attached || disposed) return;
             attached = true;
+            if (!useIndependentInput)
+            {
+                AttachXamlInput();
+                return;
+            }
             try
             {
                 input = surface.CreateCoreIndependentInputSource(
@@ -96,6 +101,14 @@ namespace NuXe
         public void Dispose()
         {
             disposed = true;
+            if (attached && input == null)
+            {
+                surface.PointerPressed -= XamlPointerPressed;
+                surface.PointerMoved -= XamlPointerMoved;
+                surface.PointerReleased -= XamlPointerReleased;
+                surface.PointerCanceled -= XamlPointerCanceled;
+                surface.PointerCaptureLost -= XamlPointerCanceled;
+            }
             try { if (longPressTimer != null) longPressTimer.Dispose(); } catch { }
             longPressTimer = null;
             lock (inputLock)
