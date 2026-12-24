@@ -168,16 +168,22 @@ namespace NuTeams
             SetJscOption("JSC_useJIT", "0");
             SetJscOption("JSC_smallHeapRAMFraction", "0.01");
             SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
-            SetJscOption("JSC_smallHeapGrowthFactor", "1.25");
-            SetJscOption("JSC_mediumHeapGrowthFactor", "1.15");
-            SetJscOption("JSC_largeHeapGrowthFactor", "1.10");
+            SetJscOption("JSC_smallHeapGrowthFactor", "1.08");
+            SetJscOption("JSC_mediumHeapGrowthFactor", "1.06");
+            SetJscOption("JSC_largeHeapGrowthFactor", "1.06");
             SetJscOption("JSC_largeHeapSize", "16777216");
             SetJscOption("JSC_useSourceProviderCache", "0");
+            // Single GC marker thread, no parallel constraint solver, low concurrent
+            // headroom and a low "critical memory" threshold (aggressive GC + sync sweep).
+            SetJscOption("JSC_numberOfGCMarkers", "1");
+            SetJscOption("JSC_useParallelMarkingConstraintSolver", "0");
+            SetJscOption("JSC_concurrentGCMaxHeadroom", "1.10");
+            SetJscOption("JSC_criticalGCMemoryThreshold", "0.5");
             // Teams allocates tens of MB of short-lived JS objects per boot second; without a
             // per-cycle cap the eden drifts to 100+ MB before a full collection. Request a GC
             // after 16 MB allocated in a cycle (in every VM, including the CDL worker) so the
             // heap tracks live size (~50 MB main, ~100 MB worker) instead of overshooting.
-            SetJscOption("JSC_gcMaxHeapSize", "12582912");
+            SetJscOption("JSC_gcMaxHeapSize", "4194304");
         }
 
         static void SetJscOption(string name, string value)

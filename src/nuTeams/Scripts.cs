@@ -156,6 +156,34 @@ namespace NuTeams
     console.log('[shim] ecs flags ' + localStorage.getItem(ek));
   } catch(e){}
   try {
+    // Drop the other clouds' config bundles (ag08/ag09/dod/gallatin/gcchigh/life)
+    // from the loader's preload list: on prod only config-prod is used, and the
+    // others were all fetched and parsed at boot (~8 MB of script).
+    (function(){
+      var tries = 0;
+      function apply() {
+        try {
+          var lc = window.loaderConfig;
+          if (!lc || !lc.chunks || !lc.chunks.length) {
+            if (++tries < 80) setTimeout(apply, 50);
+            return;
+          }
+          var all = lc.chunks, keep = [];
+          for (var i = 0; i < all.length; i++) {
+            var p = String((all[i] && all[i].path) || '');
+            if (p.indexOf('/config-') >= 0 && p.indexOf('/config-prod-') < 0) continue;
+            keep.push(all[i]);
+          }
+          if (keep.length !== all.length) {
+            localStorage.setItem('tmp.experienceLoaderOverrides', JSON.stringify({ chunks: keep }));
+            console.log('[shim] chunks ' + all.length + ' -> ' + keep.length);
+          }
+        } catch(e){}
+      }
+      apply();
+    })();
+  } catch(e){}
+  try {
     if (window.__nteamsShim) return 'ok';
     window.__nteamsShim = 1;
     var nav = window.navigator;
@@ -507,7 +535,7 @@ namespace NuTeams
           var m = n.match(/hashed-assets\/([^\/?#]+)|evergreen-assets\/([^?#]+)/);
           out.push((m ? (m[1] || m[2]) : n.slice(-40)).slice(0, 42) + ':' + Math.round((res[i].encodedBodySize || res[i].transferSize || 0) / 1024) + 'K');
         }
-        if (out.length) console.log('[diag res ' + tag + '] n=' + out.length + ' ' + out.join(' ').slice(0, 190));
+        if (out.length) console.log('[diag res ' + tag + '] n=' + out.length + ' ' + out.join(' ').slice(0, 1200));
       } catch(e){}
     }
     var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 45000, 60000, 80000];
