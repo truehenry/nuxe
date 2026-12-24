@@ -369,13 +369,23 @@ namespace NuTeams
                     catch (Exception ex) { Log.Error("engine", "delete bytecode cache", ex); }
                     string downloadPath = await PrepareDownloadFolder(local);
 
-                    // Tune JavaScriptCore for a 390 MB process: no JIT tiers and no compiler/GC
-                    // helper threads. JSC reads these JSC_* options from the environment when it
-                    // first initialises, so set them before lw_init loads webkit.dll's engine.
-                    SetJscOption("JSC_useJIT", "0");
+                    // Tune JavaScriptCore for a 390 MB process. By default JSC doubles the
+                    // JS heap whenever it is under 25% of RAM (i.e. always on a 1 GB
+                    // phone), and libpas keeps those pages committed; drop the growth
+                    // fractions/factors so GC runs earlier and the heap stays ~1.1x live.
+                    // JSC reads these JSC_* options from the environment when it first
+                    // initialises, so set them before lw_init loads webkit.dll's engine.
                     SetJscOption("JSC_useConcurrentJIT", "0");
                     SetJscOption("JSC_useConcurrentGC", "0");
                     SetJscOption("JSC_numberOfGCMarkers", "1");
+                    SetJscOption("JSC_smallHeapRAMFraction", "0.01");
+                    SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
+                    SetJscOption("JSC_smallHeapGrowthFactor", "1.25");
+                    SetJscOption("JSC_mediumHeapGrowthFactor", "1.15");
+                    SetJscOption("JSC_largeHeapGrowthFactor", "1.10");
+                    SetJscOption("JSC_largeHeapSize", "16777216");
+                    SetJscOption("JSC_useSourceProviderCache", "0");
+                    SetJscOption("JSC_dumpOptions", "1");
 
                     engineCallback = OnEngineEvent;
                     var config = new Osmosis.Config
