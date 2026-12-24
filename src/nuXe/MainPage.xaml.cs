@@ -42,16 +42,16 @@ namespace NuXe
         const int ScriptTheme = 1;
         const int ScriptViewport = 2;
         const int ScriptScroll = 3;
-        const int ScriptHit = 4;
-        DateTime nextHitAt;
         const int ScriptProbeBase = 1000;
 
         // Health watchdog: a tiny script round-trip proves the page's own JavaScript
         // thread still runs. A view whose web process died keeps its last frame and
         // silently swallows taps, so the only way to notice is a script that never returns.
-        const int ScriptHealth = 5;
+        const int ScriptHealth = 4;
         const double HealthAfterSeconds = 3.0;
-        const double HealthTimeoutSeconds = 5.0;
+        // X's own page can keep its JavaScript thread busy for seconds at a time on
+        // this phone, so only a long silence counts as a hung view.
+        const double HealthTimeoutSeconds = 12.0;
         DateTime healthSentAt = DateTime.MinValue;
         DateTime nextHealthAt = DateTime.MinValue;
         int healthMisses;
@@ -637,7 +637,7 @@ namespace NuXe
                     Surface = Surface,
                     IsPopup = false
                 };
-                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View) { FieldTap = QueueLoginHit };
+                main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View);
                 hosts[view] = main;
                 main.Input.Attach();
                 Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
@@ -870,11 +870,11 @@ namespace NuXe
                             healthSentAt = DateTime.MinValue;
                             nextHealthAt = now.AddSeconds(4);
                             Log.Immediate("health", "no answer misses=" + healthMisses + " url=" + host.Url);
-                            if (healthMisses == 2)
+                            if (healthMisses == 3)
                             {
                                 try { Osmosis.lw_memory_pressure(1); } catch { }
                             }
-                            else if (healthMisses >= 3)
+                            else if (healthMisses >= 5)
                             {
                                 healthMisses = 0;
                                 RecoverHungView(host);
@@ -1049,18 +1049,7 @@ namespace NuXe
                         healthMisses = 0;
                         break;
                     }
-                    if (ev.Id == ScriptHit && host == main)
-                    {
-                        string hit = ev.Text;
-                        switch (hit)
-                        {
-                            case "google-frame": case "frame": case "field": case "button":
-                            case "disabled": case "other": case "outside": break;
-                            default: hit = "unknown"; break;
-                        }
-                        Log.Write("input", "login hit=" + hit);
-                    }
-                    else if (host != null && ev.Id >= ScriptProbeBase)
+                    if (host != null && ev.Id >= ScriptProbeBase)
                     {
                         HandleProbeResult(host, ev);
                     }
@@ -1344,18 +1333,6 @@ namespace NuXe
             string s = sb.ToString().Trim();
             // Never let a stray page message carry an address or a token into the log.
             return s.Length > 0 && s.IndexOf('@') >= 0 ? s.Replace("@", "(at)") : s;
-        }
-
-        void QueueLoginHit(IntPtr view, float x, float y)
-        {
-            uiActions.Enqueue(() =>
-            {
-                if (main == null || main.View != view || popups.Count != 0 || !IsLoginPath(main.LastPath) ||
-                    DateTime.UtcNow < nextHitAt || Surface.ActualWidth < 1 || Surface.ActualHeight < 1) return;
-                nextHitAt = DateTime.UtcNow.AddMilliseconds(600);
-                Log.Write("input", "login hit requested");
-                Osmosis.lw_view_run_script(view, ScriptHit, Scripts.LoginHitTest(x / Surface.ActualWidth, y / Surface.ActualHeight));
-            });
         }
 
         void SendProbe(ViewHost host)
