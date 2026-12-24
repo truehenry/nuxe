@@ -685,8 +685,24 @@ namespace NuXe
                 }
                 return;
             }
-            // window.open requires a real WebKit child so the page keeps its opener.
-            CreatePopup(opener, ev.Id, url);
+            // window.open requires a real WebKit child so the page keeps its opener,
+            // but a second view costs more memory than this phone can give: creating
+            // one ends the process within milliseconds, before the child page loads.
+            // Refuse the window instead so X keeps running, and say why.
+            RefusePopup(opener, ev.Id, url);
+        }
+
+        void RefusePopup(ViewHost opener, int requestId, string url)
+        {
+            double w = Root.ActualWidth > 1 ? Root.ActualWidth : Window.Current.Bounds.Width;
+            double h = Root.ActualHeight > 1 ? Root.ActualHeight : Window.Current.Bounds.Height;
+            Log.Immediate("window", "refuse popup auth=" + LooksLikeAuthUrl(url));
+            try
+            {
+                Osmosis.lw_window_reply(opener.View, requestId, IntPtr.Zero, Math.Max(1, (int)Math.Round(w)), Math.Max(1, (int)Math.Round(h)), displayScale);
+            }
+            catch (Exception ex) { Log.Error("window", "refuse popup", ex); }
+            ShowBanner("Google and Apple sign-in need a second window, which this phone can't keep. Sign in with your username and password.");
         }
 
         void CreatePopup(ViewHost opener, int requestId, string url)

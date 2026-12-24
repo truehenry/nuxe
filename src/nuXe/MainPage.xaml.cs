@@ -48,6 +48,7 @@ namespace NuXe
         // thread still runs. A view whose web process died keeps its last frame and
         // silently swallows taps, so the only way to notice is a script that never returns.
         const int ScriptHealth = 4;
+        const int ScriptCleanup = 5;
         const double HealthAfterSeconds = 3.0;
         // X's own page can keep its JavaScript thread busy for seconds at a time on
         // this phone, so only a long silence counts as a hung view.
@@ -805,7 +806,7 @@ namespace NuXe
                 }
                 try { SyncHiddenInputFromUi(); } catch (Exception ex) { Log.Error("input", "SyncHiddenInputFromUi", ex); }
                 try { TickPendingInputHide(); } catch (Exception ex) { Log.Error("input", "TickPendingInputHide", ex); }
-                if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
+                try { TickBanner(); } catch { }                if (inputScrollUntil != DateTime.MinValue) TickInputScroll();
 
                 DateTime now = DateTime.UtcNow;
                 if ((now - lastHeartbeat).TotalMilliseconds >= 1000)
@@ -1156,6 +1157,7 @@ namespace NuXe
                 {
                     host.NeedProbe = true;
                     host.NextProbeAt = DateTime.UtcNow;
+                    SendFederatedCleanup(host);
                     if (!likelySignedIn && splashActive && !splashRevealing && !revealFading)
                     {
                         // Signed-out start: no logo animation; wait for the first frame.
@@ -1174,6 +1176,7 @@ namespace NuXe
                     if (ErrorOverlay.Visibility == Visibility.Visible) ErrorOverlay.Visibility = Visibility.Collapsed;
                     host.NeedProbe = true;
                     host.NextProbeAt = DateTime.UtcNow;
+                    SendFederatedCleanup(host);
                     if (splashActive && !splashRevealing && !revealFading && !likelySignedIn)
                     {
                         splashFinishedAt = DateTime.UtcNow;
@@ -1223,6 +1226,28 @@ namespace NuXe
                         ShowTransientMessage("Sign-in page couldn’t load. Press Back to go back.");
                 }
             }
+        }
+
+        DateTime bannerHideAt = DateTime.MinValue;
+
+        void ShowBanner(string message)
+        {
+            if (string.IsNullOrEmpty(message)) return;
+            try
+            {
+                BannerText.Text = message;
+                Banner.Visibility = Visibility.Visible;
+                bannerHideAt = DateTime.UtcNow.AddSeconds(6);
+            }
+            catch { }
+        }
+
+        void TickBanner()
+        {
+            if (bannerHideAt == DateTime.MinValue) return;
+            if (DateTime.UtcNow < bannerHideAt) return;
+            bannerHideAt = DateTime.MinValue;
+            try { Banner.Visibility = Visibility.Collapsed; } catch { }
         }
 
         void ShowLoadError(string title, string message)
@@ -1302,6 +1327,19 @@ namespace NuXe
             nextHealthAt = DateTime.MaxValue;
             try { Osmosis.lw_view_run_script(host.View, ScriptHealth, Scripts.Ping); }
             catch { healthSentAt = DateTime.MinValue; nextHealthAt = DateTime.UtcNow.AddSeconds(3); }
+        }
+
+        void SendFederatedCleanup(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            string path = host.LastPath;
+            if (string.IsNullOrEmpty(path))
+            {
+                Uri uri;
+                if (Uri.TryCreate(host.Url, UriKind.Absolute, out uri)) path = uri.AbsolutePath;
+            }
+            if (!IsLoginPath(path)) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptCleanup, Scripts.HideFederated); } catch { }
         }
 
         void RecoverHungView(ViewHost host)

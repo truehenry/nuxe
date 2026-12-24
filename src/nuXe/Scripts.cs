@@ -8,6 +8,29 @@ namespace NuXe
     {
         public const string Ping = "(function(){return 'pong';})()";
 
+        // X's login page offers Google and Apple buttons that open a second window.
+        // This app cannot host a second WebKit view, so hide those entry points and
+        // leave the account form that works here.
+        public const string HideFederated = @"
+(function(){
+  try {
+    var n = 0;
+    var nodes = document.querySelectorAll('div[role=button],button,a');
+    for (var i = 0; i < nodes.length; i++) {
+      var el = nodes[i];
+      var t = (el.innerText || '').trim();
+      if (!t || t.length > 40) continue;
+      if (!/^(continue|sign in|log in) with (google|apple)$/i.test(t)) continue;
+      if (el.getAttribute('data-nuxe-hidden') === '1') continue;
+      el.setAttribute('data-nuxe-hidden', '1');
+      el.style.display = 'none';
+      n++;
+    }
+    return 'hidden ' + n;
+  } catch (e) { return 'err'; }
+})()
+";
+
         public const string ScrollActive = @"
 (function(){
   try {

@@ -9,6 +9,10 @@
              HorizontalAlignment="Left" VerticalAlignment="Top" AcceptsReturn="True" TextWrapping="Wrap"
              IsSpellCheckEnabled="False" IsTextPredictionEnabled="False" />
     <Grid x:Name="PopupLayer" />
+    <Border x:Name="Banner" Visibility="Collapsed" VerticalAlignment="Bottom" Margin="12,0,12,64"
+            Background="#E6202020" CornerRadius="10" Padding="14,10" IsHitTestVisible="False">
+      <TextBlock x:Name="BannerText" Foreground="White" FontSize="14" TextWrapping="Wrap" />
+    </Border>
     <Grid x:Name="SplashOverlay" Visibility="Collapsed" Background="Transparent">
       <Rectangle x:Name="SplashSolid" Fill="Black" />
       <Path x:Name="SplashLogo" HorizontalAlignment="Center" VerticalAlignment="Center"
