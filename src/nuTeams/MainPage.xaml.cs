@@ -38,6 +38,7 @@ namespace NuTeams
         const int ScriptHealth = 4;
         const int ScriptMobile = 8;
         const int ScriptProbe = 16;
+        const int ScriptDiag = 32;
 
         // Health watchdog: a tiny script round-trip proves the page's own JavaScript
         // thread still runs. A view whose web process died keeps its last frame and
@@ -50,7 +51,7 @@ namespace NuTeams
         DateTime nextHealthAt = DateTime.MinValue;
         int healthMisses;
         int healthRecoveries;
-        int consoleBudget = 150;
+        int consoleBudget = 450;
 
         internal static MainPage Current;
 
@@ -489,6 +490,7 @@ namespace NuTeams
                     try
                     {
                         var level = MemoryManager.AppMemoryUsageLevel;
+                        Log.Write("mem", "increased level=" + level + " uiMB=" + ((double)MemoryManager.AppMemoryUsage / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " limitMB=" + ((double)MemoryManager.AppMemoryUsageLimit / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture));
                         if (level == AppMemoryUsageLevel.High || level == AppMemoryUsageLevel.OverLimit)
                         {
                             bool critical = level == AppMemoryUsageLevel.OverLimit || MemoryManager.AppMemoryUsage > (MemoryManager.AppMemoryUsageLimit * 90) / 100;
@@ -574,16 +576,15 @@ namespace NuTeams
                         double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
                         double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
                         double age = engineStartedAt == DateTime.MinValue ? 0 : (now - engineStartedAt).TotalSeconds;
-                        if (age < 45 || ((int)age % 10) == 0)
-                        {
-                            Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
-                                " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
-                                " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
-                        }
-                        if (limit > 1 && ws > limit * 0.70 && (now - lastMemPressure).TotalSeconds >= 4)
+                        Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
+                            " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
+                            " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
+                        if (limit > 1 && ws > limit * 0.62 && (now - lastMemPressure).TotalSeconds >= 3)
                         {
                             lastMemPressure = now;
-                            try { Osmosis.lw_memory_pressure(ws > limit * 0.88 ? 1 : 0); } catch { }
+                            bool crit = ws > limit * 0.80;
+                            Log.Write("mem", "pressure critical=" + (crit ? 1 : 0) + " uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture));
+                            try { Osmosis.lw_memory_pressure(crit ? 1 : 0); } catch { }
                         }
                     }
                     catch { }
@@ -870,6 +871,7 @@ namespace NuTeams
                 host.Failed = false;
                 SendCalmScript(host);
                 SendMobileScript(host);
+                SendDiagScript(host);
             }
             else if (state == Osmosis.LW_LOAD_FINISHED)
             {
@@ -878,6 +880,7 @@ namespace NuTeams
                 host.Failed = false;
                 SendCalmScript(host);
                 SendMobileScript(host);
+                SendDiagScript(host);
                 SendProbeScript(host);
                 if (host == main)
                 {
@@ -992,6 +995,12 @@ namespace NuTeams
         {
             if (host == null || host.View == IntPtr.Zero) return;
             try { Osmosis.lw_view_run_script(host.View, ScriptProbe, Scripts.Probe); } catch { }
+        }
+
+        void SendDiagScript(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptDiag, Scripts.Diag); } catch { }
         }
 
         void SendHealth(ViewHost host)

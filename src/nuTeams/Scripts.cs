@@ -140,5 +140,75 @@ namespace NuTeams
   setTimeout(function(){ report('15s'); }, 15000);
 })()
 ";
+        // Diagnostic hooks: capture uncaught errors/rejections with details, log
+        // network calls and a few DOM snapshots, to see where post-login bootstrap stalls.
+        public const string Diag = @"
+(function(){
+  try {
+    if (window.__nteamsDiag) return 'ok';
+    window.__nteamsDiag = 1;
+    function desc(x){
+      try {
+        if (!x) return String(x);
+        if (x.stack) return (String(x.name||'Error') + ':' + String(x.message||'') + '|' + String(x.stack).replace(/\s+/g,' ')).slice(0,150);
+        if (x.message) return (String(x.name||'Error') + ':' + String(x.message)).slice(0,150);
+        return String(x).slice(0,150);
+      } catch(e){ return 'desc-err'; }
+    }
+    window.addEventListener('error', function(e){
+      try { console.log('[diag err] ' + desc(e.error || e.message) + ' @' + String(e.filename||'').slice(-36) + ':' + e.lineno + ':' + e.colno); } catch(x){}
+    }, true);
+    window.addEventListener('unhandledrejection', function(e){
+      try { console.log('[diag rej] ' + desc(e.reason)); } catch(x){}
+    }, true);
+    try {
+      var of = window.fetch;
+      if (of) {
+        window.fetch = function(input, init){
+          var url = '';
+          try { url = typeof input === 'string' ? input : (input && input.url) || ''; } catch(e){}
+          var method = (init && init.method) || (input && input.method) || 'GET';
+          url = String(url).replace(/[?#].*$/, '').slice(0, 90);
+          console.log('[diag fetch] ' + String(method).slice(0,6) + ' ' + url);
+          var p = of.apply(this, arguments);
+          try {
+            p.then(function(r){ console.log('[diag fetch] ' + (r ? r.status : '?') + ' ' + url); },
+              function(err){ console.log('[diag fetch] ERR ' + desc(err).slice(0,90) + ' ' + url); });
+          } catch(e){}
+          return p;
+        };
+      }
+    } catch(e){}
+    try {
+      var XO = window.XMLHttpRequest;
+      if (XO && XO.prototype) {
+        var oo = XO.prototype.open, os = XO.prototype.send;
+        XO.prototype.open = function(m, u){ try { this.__nu = String(u||'').replace(/[?#].*$/, '').slice(0,90); this.__nm = m; } catch(e){} return oo.apply(this, arguments); };
+        XO.prototype.send = function(){
+          var x = this;
+          try {
+            x.addEventListener('loadend', function(){ console.log('[diag xhr] ' + x.status + ' ' + String(x.__nm||'').slice(0,6) + ' ' + String(x.__nu||'')); });
+          } catch(e){}
+          return os.apply(this, arguments);
+        };
+      }
+    } catch(e){}
+    try {
+      console.log('[diag] secure=' + window.isSecureContext + ' sw=' + (navigator.serviceWorker ? 1 : 0) + ' tt=' + (window.trustedTypes ? 1 : 0) + ' idb=' + (window.indexedDB ? 1 : 0) + ' subtle=' + (window.crypto && window.crypto.subtle ? 1 : 0));
+    } catch(e){}
+    function snap(tag){
+      try {
+        var app = document.getElementById('app') || document.body;
+        var txt = (document.body ? (document.body.innerText || '') : '').replace(/\s+/g, ' ').trim();
+        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' txt=' + txt.slice(0, 90));
+      } catch(e){}
+    }
+    var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000];
+    for (var i = 0; i < times.length; i++) (function(t){ setTimeout(function(){ snap(t + 'ms'); }, t); })(times[i]);
+    return 'ok';
+  } catch (e) { return 'err ' + e; }
+})()
+";
+
     }
 }
