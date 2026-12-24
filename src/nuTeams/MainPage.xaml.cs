@@ -122,6 +122,7 @@ namespace NuTeams
         DateTime traceOffAt = DateTime.MinValue;
         DateTime nextMemReportAt = DateTime.MinValue;
         int traceLogged;
+        int dropLogged;
 
         const string SplashPurple = "#4B53BC";
 
@@ -361,7 +362,10 @@ namespace NuTeams
                         Resources = runtime.InstalledLocation.Path,
                         Data = local.Path,
                         Cache = cache.Path,
-                        MemoryLimit = MemoryManager.AppMemoryUsageLimit,
+                        // WebKit self-kills when private bytes exceed 90% of this value
+                        // (observed: 351 MB kill threshold for a 390 MB limit). Give it
+                        // headroom so the OS limit, not WebKit's watchdog, is the bound.
+                        MemoryLimit = (ulong)(MemoryManager.AppMemoryUsageLimit * 1.25),
                         UserAgent = BrowserUserAgent,
                         Callback = Marshal.GetFunctionPointerForDelegate(engineCallback),
                         Context = IntPtr.Zero,
@@ -380,8 +384,12 @@ namespace NuTeams
                     Osmosis.Initialized = true;
                     initialised = true;
                     engineStartedAt = DateTime.UtcNow;
-                    // Tracing allocates a line per engine step; keep it off except for
-                    // short windows around lw_memory_report / memory pressure.
+                    // Trace events allocate a string per engine step and the default
+                    // seems to be on; keep it off except around lw_memory_report.
+                    try { Osmosis.lw_trace_enable(0); } catch { }
+                    // Bytecode disk cache keeps tens of MB of compiled scripts around;
+                    // on a 390 MB phone that is a large share of the budget.
+                    try { Osmosis.lw_command("bytecode"); Log.Write("engine", "bytecode cache toggled"); } catch (Exception ex) { Log.Error("engine", "bytecode cmd", ex); }
                     nextMemReportAt = engineStartedAt.AddSeconds(12);
                 }
 
@@ -776,8 +784,17 @@ namespace NuTeams
                         string msg = SanitizeConsole(ev.Text);
                         Log.Write("con", "lvl=" + ev.Number + " " + msg + " @" + SanitizeConsole(ev.Text2));
                     }
+                    else if (dropLogged < 6)
+                    {
+                        dropLogged++;
+                        Log.Write("con", "drop host=" + (host == null ? "null" : (host == main ? "main" : "other")) + " count=" + (host == null ? -1 : host.ConsoleCount));
+                    }
                     break;
                 case Osmosis.LW_EVENT_SCRIPT_RESULT:
+                    if (ev.Id != ScriptHealth)
+                    {
+                        Log.Write("script", "result id=" + ev.Id + " exc=" + ev.Number + " " + SanitizeConsole(ev.Text));
+                    }
                     if (ev.Id == ScriptHealth)
                     {
                         double ms = healthSentAt == DateTime.MinValue ? 0 : (DateTime.UtcNow - healthSentAt).TotalMilliseconds;
@@ -1007,31 +1024,31 @@ namespace NuTeams
         void SendCalmScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptCalm, Scripts.Calm); } catch { }
+            try { Osmosis.lw_view_run_script(host.View, ScriptCalm, Scripts.Calm); } catch (Exception ex) { Log.Error("script", "send Calm", ex); }
         }
 
         void SendMobileScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptMobile, Scripts.MobileFit); } catch { }
+            try { Osmosis.lw_view_run_script(host.View, ScriptMobile, Scripts.MobileFit); } catch (Exception ex) { Log.Error("script", "send MobileFit", ex); }
         }
 
         void SendProbeScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptProbe, Scripts.Probe); } catch { }
+            try { Osmosis.lw_view_run_script(host.View, ScriptProbe, Scripts.Probe); } catch (Exception ex) { Log.Error("script", "send Probe", ex); }
         }
 
         void SendDiagScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptDiag, Scripts.Diag); } catch { }
+            try { Osmosis.lw_view_run_script(host.View, ScriptDiag, Scripts.Diag); } catch (Exception ex) { Log.Error("script", "send Diag", ex); }
         }
 
         void SendShimScript(ViewHost host)
         {
             if (host == null || host.View == IntPtr.Zero) return;
-            try { Osmosis.lw_view_run_script(host.View, ScriptShim, Scripts.PlatformShim); } catch { }
+            try { Osmosis.lw_view_run_script(host.View, ScriptShim, Scripts.PlatformShim); } catch (Exception ex) { Log.Error("script", "send PlatformShim", ex); }
         }
 
         void SendHealth(ViewHost host)
