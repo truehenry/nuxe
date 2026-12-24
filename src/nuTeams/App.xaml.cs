@@ -19,6 +19,7 @@ namespace NuTeams
         {
             InitializeComponent();
             Log.Init();
+            Osmosis.ApplyJscEnvironment();
             UnhandledException += OnUnhandledException;
             Suspending += OnSuspending;
             Resuming += OnResuming;

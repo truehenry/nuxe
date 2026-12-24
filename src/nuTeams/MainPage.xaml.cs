@@ -369,24 +369,6 @@ namespace NuTeams
                     catch (Exception ex) { Log.Error("engine", "delete bytecode cache", ex); }
                     string downloadPath = await PrepareDownloadFolder(local);
 
-                    // Tune JavaScriptCore for a 390 MB process. By default JSC doubles the
-                    // JS heap whenever it is under 25% of RAM (i.e. always on a 1 GB
-                    // phone), and libpas keeps those pages committed; drop the growth
-                    // fractions/factors so GC runs earlier and the heap stays ~1.1x live.
-                    // JSC reads these JSC_* options from the environment when it first
-                    // initialises, so set them before lw_init loads webkit.dll's engine.
-                    SetJscOption("JSC_useConcurrentJIT", "0");
-                    SetJscOption("JSC_useConcurrentGC", "0");
-                    SetJscOption("JSC_numberOfGCMarkers", "1");
-                    SetJscOption("JSC_smallHeapRAMFraction", "0.01");
-                    SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
-                    SetJscOption("JSC_smallHeapGrowthFactor", "1.25");
-                    SetJscOption("JSC_mediumHeapGrowthFactor", "1.15");
-                    SetJscOption("JSC_largeHeapGrowthFactor", "1.10");
-                    SetJscOption("JSC_largeHeapSize", "16777216");
-                    SetJscOption("JSC_useSourceProviderCache", "0");
-                    SetJscOption("JSC_dumpOptions", "1");
-
                     engineCallback = OnEngineEvent;
                     var config = new Osmosis.Config
                     {
@@ -461,42 +443,6 @@ namespace NuTeams
                 Log.Immediate("engine", "start failed: " + ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace);
                 ShowLoadError("nuTeams could not start.", ex.Message);
             }
-        }
-
-        void SetJscOption(string name, string value)
-        {
-            bool k = false;
-            try { k = Osmosis.SetEnvironmentVariable(name, value); } catch (Exception ex) { Log.Error("engine", "SetEnvironmentVariable " + name, ex); }
-            int c = -999;
-            string via = "";
-            IntPtr nPtr = IntPtr.Zero, vPtr = IntPtr.Zero, fnPtr = IntPtr.Zero, mod = IntPtr.Zero;
-            try
-            {
-                foreach (var dll in new[] { "ucrtbase.dll", "api-ms-win-crt-environment-l1-1-0.dll", "msvcrt.dll" })
-                {
-                    IntPtr h = Osmosis.LoadLibrary(dll);
-                    if (h == IntPtr.Zero) continue;
-                    IntPtr p = Osmosis.GetProcAddress(h, "_wputenv_s");
-                    if (p == IntPtr.Zero) { Osmosis.FreeLibrary(h); continue; }
-                    mod = h; fnPtr = p; via = dll;
-                    break;
-                }
-                if (fnPtr != IntPtr.Zero)
-                {
-                    nPtr = Marshal.StringToHGlobalUni(name);
-                    vPtr = Marshal.StringToHGlobalUni(value);
-                    var fn = (Osmosis.WidePutenvDelegate)Marshal.GetDelegateForFunctionPointer(fnPtr, typeof(Osmosis.WidePutenvDelegate));
-                    c = fn(nPtr, vPtr);
-                }
-            }
-            catch (Exception ex) { Log.Error("engine", "wputenv_s " + name, ex); }
-            finally
-            {
-                if (nPtr != IntPtr.Zero) Marshal.FreeHGlobal(nPtr);
-                if (vPtr != IntPtr.Zero) Marshal.FreeHGlobal(vPtr);
-                if (mod != IntPtr.Zero) Osmosis.FreeLibrary(mod);
-            }
-            Log.Write("engine", "env " + name + "=" + value + " kernel32=" + k + " ucrt=" + c + " via=" + via);
         }
 
         float GetDisplayScale()
@@ -576,10 +522,11 @@ namespace NuTeams
                         {
                             uiActions.Enqueue(() =>
                             {
-                                if (Osmosis.Initialized)
-                                {
-                                    try { Osmosis.lw_memory_pressure(1); } catch { }
-                                }
+                                if (!Osmosis.Initialized) return;
+                                DateTime now = DateTime.UtcNow;
+                                if ((now - lastMemPressure).TotalSeconds < 1.5) return;
+                                lastMemPressure = now;
+                                try { Osmosis.lw_memory_pressure(1); } catch { }
                             });
                         }
                     }
@@ -663,7 +610,7 @@ namespace NuTeams
                         {
                             bool crit = ws > limit * 0.66;
                             double gap = crit ? 1.0 : 2.0;
-                            if ((now - lastMemPressure).TotalSeconds >= gap)
+                            if ((now - lastMemPressure).TotalSeconds >= Math.Max(gap, 1.5))
                             {
                                 lastMemPressure = now;
                                 Log.Write("mem", "pressure critical=" + (crit ? 1 : 0) + " uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture));
@@ -1133,6 +1080,7 @@ namespace NuTeams
             healthSentAt = DateTime.MinValue;
             nextHealthAt = DateTime.UtcNow.AddSeconds(6);
             try { Osmosis.lw_memory_pressure(1); } catch { }
+            lastMemPressure = DateTime.UtcNow;
             try { Osmosis.lw_view_load_url(host.View, url); }
             catch (Exception ex) { Log.Error("health", "reload", ex); }
         }

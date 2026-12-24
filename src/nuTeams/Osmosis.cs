@@ -139,6 +139,81 @@ namespace NuTeams
         [DllImport("kernel32.dll", SetLastError = true)]
         public static extern bool FreeLibrary(IntPtr module);
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr GetModuleHandle(string moduleName);
+
+        public delegate int WidePutenvDelegate(IntPtr name, IntPtr value);
+
+        static bool jscEnvApplied;
+
+        // Set JSC_* options in the process environment as early as possible (before
+        // webkit.dll is loaded) so JavaScriptCore picks them up when it initialises.
+        // JSC reads them with getenv() on first use; on this port the CRT is inside
+        // webkit.dll, so the process environment block (SetEnvironmentVariableW) is
+        // what its startup reads. _wputenv_s covers the UCRT instance of the .NET app.
+        public static void ApplyJscEnvironment()
+        {
+            if (jscEnvApplied) return;
+            jscEnvApplied = true;
+            try
+            {
+                IntPtr pre = IntPtr.Zero;
+                try { pre = GetModuleHandle("webkit.dll"); } catch { }
+                Log.Write("engine", "webkit.dll already loaded=" + (pre != IntPtr.Zero));
+            }
+            catch { }
+            // Tune JavaScriptCore for a 390 MB process: no JIT tiers/helper threads,
+            // and keep the JS heap close to live size instead of doubling it.
+            SetJscOption("JSC_useJIT", "0");
+            SetJscOption("JSC_useConcurrentJIT", "0");
+            SetJscOption("JSC_useConcurrentGC", "0");
+            SetJscOption("JSC_useRegExpJIT", "0");
+            SetJscOption("JSC_numberOfGCMarkers", "1");
+            SetJscOption("JSC_smallHeapRAMFraction", "0.01");
+            SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
+            SetJscOption("JSC_smallHeapGrowthFactor", "1.25");
+            SetJscOption("JSC_mediumHeapGrowthFactor", "1.15");
+            SetJscOption("JSC_largeHeapGrowthFactor", "1.10");
+            SetJscOption("JSC_largeHeapSize", "16777216");
+            SetJscOption("JSC_useSourceProviderCache", "0");
+        }
+
+        static void SetJscOption(string name, string value)
+        {
+            bool k = false;
+            try { k = SetEnvironmentVariable(name, value); } catch (Exception ex) { Log.Error("engine", "SetEnvironmentVariable " + name, ex); }
+            int c = -999;
+            string via = "";
+            IntPtr nPtr = IntPtr.Zero, vPtr = IntPtr.Zero, fnPtr = IntPtr.Zero, mod = IntPtr.Zero;
+            try
+            {
+                foreach (var dll in new[] { "ucrtbase.dll", "api-ms-win-crt-environment-l1-1-0.dll", "msvcrt.dll" })
+                {
+                    IntPtr h = LoadLibrary(dll);
+                    if (h == IntPtr.Zero) continue;
+                    IntPtr p = GetProcAddress(h, "_wputenv_s");
+                    if (p == IntPtr.Zero) { FreeLibrary(h); continue; }
+                    mod = h; fnPtr = p; via = dll;
+                    break;
+                }
+                if (fnPtr != IntPtr.Zero)
+                {
+                    nPtr = Marshal.StringToHGlobalUni(name);
+                    vPtr = Marshal.StringToHGlobalUni(value);
+                    var fn = (WidePutenvDelegate)Marshal.GetDelegateForFunctionPointer(fnPtr, typeof(WidePutenvDelegate));
+                    c = fn(nPtr, vPtr);
+                }
+            }
+            catch (Exception ex) { Log.Error("engine", "wputenv_s " + name, ex); }
+            finally
+            {
+                if (nPtr != IntPtr.Zero) Marshal.FreeHGlobal(nPtr);
+                if (vPtr != IntPtr.Zero) Marshal.FreeHGlobal(vPtr);
+                if (mod != IntPtr.Zero) FreeLibrary(mod);
+            }
+            Log.Write("engine", "env " + name + "=" + value + " kernel32=" + k + " ucrt=" + c + " via=" + via);
+        }
+
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate int WidePutenvDelegate(IntPtr name, IntPtr value);
 
