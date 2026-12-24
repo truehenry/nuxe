@@ -70,12 +70,18 @@ namespace NuTeams
 ";
 
         // One-shot layout probe so device logs show how the page fits the phone.
+        // Console lines are truncated by the host, so emit several short lines.
         public const string Probe = @"
 (function(){
   function report(tag){
     try {
       var d = document, b = d.body || {}, de = d.documentElement || {};
-      var vp = d.querySelector('meta[name=viewport]');
+      var coarse = window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : '?';
+      var hov = window.matchMedia ? window.matchMedia('(hover: none)').matches : '?';
+      console.log('[probe ' + tag + '] win=' + window.innerWidth + 'x' + window.innerHeight +
+        ' doc=' + de.scrollWidth + 'x' + de.scrollHeight + ' body=' + b.scrollWidth + 'x' + b.scrollHeight +
+        ' coarse=' + coarse + ' hovnone=' + hov + ' touch=' + ('ontouchstart' in window) + ' mtp=' + (navigator.maxTouchPoints || 0));
+      console.log('[probe ' + tag + '] title=' + String(d.title || '').slice(0, 50) + ' url=' + location.href.slice(0, 115));
       var els = d.querySelectorAll('input,button,a,textarea,select,[role=button]');
       var vis = 0, first = [];
       for (var i = 0; i < els.length && i < 500; i++) {
@@ -83,62 +89,18 @@ namespace NuTeams
         if (r.width > 0 && r.height > 0 && r.bottom > 0 && r.top < window.innerHeight && r.right > 0 && r.left < window.innerWidth) {
           vis++;
           if (first.length < 4 && els[i].tagName !== 'A') {
-            var label = (els[i].innerText || els[i].getAttribute('aria-label') || els[i].name || '').replace(/\s+/g, ' ').trim().slice(0, 24);
-            first.push(els[i].tagName + ':' + label + '@' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
+            var label = (els[i].innerText || els[i].getAttribute('aria-label') || els[i].name || '').replace(/\s+/g, ' ').trim().slice(0, 18);
+            first.push(els[i].tagName + ':' + label + ' ' + Math.round(r.left) + ',' + Math.round(r.top) + ' ' + Math.round(r.width) + 'x' + Math.round(r.height));
           }
         }
       }
-      var txt = ((b.textContent || '').replace(/\s+/g, ' ')).slice(0, 320);
-      console.log('[probe ' + tag + '] url=' + location.href + ' title=' + d.title +
-        ' win=' + window.innerWidth + 'x' + window.innerHeight +
-        ' doc=' + de.scrollWidth + 'x' + de.scrollHeight + ' body=' + b.scrollWidth + 'x' + b.scrollHeight +
-        ' vp=' + (vp ? vp.content : 'none') +
-        ' ctrl=' + vis + '/' + els.length +
-        ' coarse=' + (window.matchMedia ? window.matchMedia('(pointer: coarse)').matches : '?') +
-        ' hovernone=' + (window.matchMedia ? window.matchMedia('(hover: none)').matches : '?') +
-        ' mtp=' + (navigator.maxTouchPoints || 0) +
-        ' txt=' + txt + ' first=' + first.join(' | '));
+      console.log('[probe ' + tag + '] ctrl=' + vis + '/' + els.length + ' first=' + first.join(' | ').slice(0, 120));
+      var txt = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      console.log('[probe ' + tag + '] txt=' + txt.slice(0, 145));
     } catch (e) { console.log('[probe ' + tag + '] err=' + e); }
   }
   setTimeout(function(){ report('5s'); }, 5000);
   setTimeout(function(){ report('15s'); }, 15000);
-})()
-";
-
-        // Teams is animation-heavy. Short-circuit CSS animations/transitions and
-        // report prefers-reduced-motion so the Web thread spends its time on the app,
-        // not on motion, on this phone's CPU. Idempotent; runs once per document.
-        public const string Calm = @"
-(function(){
-  try {
-    if (window.__nteamsCalm) return 'ok';
-    window.__nteamsCalm = 1;
-    try {
-      var orig = window.matchMedia ? window.matchMedia.bind(window) : null;
-      if (orig) {
-        function fake(matches, media){
-          return {
-            matches: matches, media: media, onchange: null,
-            addListener: function(){}, removeListener: function(){},
-            addEventListener: function(){}, removeEventListener: function(){},
-            dispatchEvent: function(){ return false; }
-          };
-        }
-        window.matchMedia = function(q){
-          q = String(q || '');
-          if (/prefers-reduced-motion\s*:\s*reduce/i.test(q)) return fake(true, q);
-          if (/prefers-reduced-motion\s*:\s*no-preference/i.test(q)) return fake(false, q);
-          return orig(q);
-        };
-      }
-    } catch (e) {}
-    var style = document.createElement('style');
-    style.setAttribute('data-nteams', 'calm');
-    style.textContent = '*,*::before,*::after{animation-duration:0.01ms !important;animation-delay:0ms !important;animation-iteration-count:1 !important;transition-duration:0.01ms !important;transition-delay:0ms !important;scroll-behavior:auto !important}';
-    var head = document.head || document.documentElement;
-    if (head) head.appendChild(style);
-    return 'ok';
-  } catch (e) { return 'err ' + e; }
 })()
 ";
     }
