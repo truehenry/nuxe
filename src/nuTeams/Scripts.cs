@@ -223,6 +223,100 @@ namespace NuTeams
         }
       }
     } catch(e){}
+    // Diagnostics: log Worker / SharedWorker / WebSocket creation and traffic so a
+    // steady memory climb while the page is idle can be traced to its thread.
+    try {
+      var W = window.Worker;
+      if (W && !window.__nuWrappedWorker) {
+        window.__nuWrappedWorker = 1;
+        var wcount = 0;
+        var WrappedWorker = function(url, opts){
+          wcount++;
+          var id = wcount;
+          var full = '';
+          try { full = new URL(String(url), location.href).href; } catch(e){ full = String(url); }
+          console.log('[nu worker] #' + id + ' new ' + full.slice(-75));
+          var w = opts !== undefined ? new W(url, opts) : new W(url);
+          var msgs = 0;
+          try {
+            w.addEventListener('message', function(ev){
+              try {
+                msgs++;
+                if (msgs <= 3 || msgs % 50 === 0) {
+                  var d = ev && ev.data, s2 = '';
+                  try {
+                    if (typeof d === 'string') s2 = d.slice(0, 40);
+                    else if (d && typeof d === 'object') s2 = (d.name || d.type || Object.keys(d).slice(0, 8).join(',')) + '';
+                  } catch(x){}
+                  console.log('[nu worker] #' + id + ' msg=' + msgs + ' ' + s2.slice(0, 60));
+                }
+              } catch(x){}
+            }, true);
+            w.addEventListener('error', function(ev){ try { console.log('[nu worker] #' + id + ' err ' + String((ev && ev.message) || ev).slice(0, 70)); } catch(x){} }, true);
+            var ot = w.terminate;
+            if (ot) w.terminate = function(){ try { console.log('[nu worker] #' + id + ' terminate msgs=' + msgs); } catch(x){} return ot.apply(this, arguments); };
+          } catch(e){}
+          return w;
+        };
+        WrappedWorker.prototype = W.prototype;
+        try { window.Worker = WrappedWorker; } catch(e){ try { Object.defineProperty(window, 'Worker', { value: WrappedWorker, configurable: true, writable: true }); } catch(y){} }
+      }
+    } catch(e){}
+    try {
+      var SW = window.SharedWorker;
+      if (SW && !window.__nuWrappedSharedWorker) {
+        window.__nuWrappedSharedWorker = 1;
+        var swcount = 0;
+        var WrappedShared = function(url, opts){
+          swcount++;
+          var id = swcount;
+          var full = '';
+          try { full = new URL(String(url), location.href).href; } catch(e){ full = String(url); }
+          console.log('[nu shared] #' + id + ' new ' + full.slice(-75));
+          var w = opts !== undefined ? new SW(url, opts) : new SW(url);
+          try {
+            var msgs = 0;
+            w.port.addEventListener('message', function(ev){
+              try { msgs++; if (msgs <= 3 || msgs % 50 === 0) console.log('[nu shared] #' + id + ' msg=' + msgs); } catch(x){}
+            }, true);
+            if (w.port.start) w.port.start();
+          } catch(e){}
+          return w;
+        };
+        WrappedShared.prototype = SW.prototype;
+        try { window.SharedWorker = WrappedShared; } catch(e){}
+      }
+    } catch(e){}
+    try {
+      var WS = window.WebSocket;
+      if (WS && !window.__nuWrappedWS) {
+        window.__nuWrappedWS = 1;
+        var wsn = 0;
+        var WrappedWS = function(url, proto){
+          wsn++;
+          var id = wsn;
+          console.log('[nu ws] #' + id + ' open ' + String(url).slice(0, 90));
+          var s = proto !== undefined ? new WS(url, proto) : new WS(url);
+          var msgs = 0, bytes = 0;
+          try {
+            s.addEventListener('message', function(ev){
+              try {
+                msgs++;
+                var d = ev && ev.data;
+                bytes += typeof d === 'string' ? d.length : ((d && d.byteLength) || 0);
+                if (msgs <= 2 || msgs % 100 === 0) console.log('[nu ws] #' + id + ' msg=' + msgs + ' bytes=' + bytes);
+              } catch(x){}
+            }, true);
+            s.addEventListener('close', function(){ try { console.log('[nu ws] #' + id + ' close msgs=' + msgs + ' bytes=' + bytes); } catch(x){} }, true);
+            s.addEventListener('error', function(){ try { console.log('[nu ws] #' + id + ' error'); } catch(x){} }, true);
+          } catch(e){}
+          return s;
+        };
+        WrappedWS.prototype = WS.prototype;
+        try { WrappedWS.CONNECTING = WS.CONNECTING; WrappedWS.OPEN = WS.OPEN; WrappedWS.CLOSING = WS.CLOSING; WrappedWS.CLOSED = WS.CLOSED; } catch(e){}
+        try { window.WebSocket = WrappedWS; } catch(e){}
+      }
+    } catch(e){}
     try {
       if (!window.BroadcastChannel) {
         window.BroadcastChannel = function(name){ this.name = String(name); this.onmessage = null; };

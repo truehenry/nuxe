@@ -611,9 +611,14 @@ namespace NuTeams
                         double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
                         double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
                         double age = engineStartedAt == DateTime.MinValue ? 0 : (now - engineStartedAt).TotalSeconds;
+                        int threads = -1;
+                        long clrMB = -1;
+                        try { threads = System.Diagnostics.Process.GetCurrentProcess().Threads.Count; } catch { }
+                        try { clrMB = GC.GetTotalMemory(false) / 1048576; } catch { }
                         Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
-                            " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
+                            " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive +
+                            " thr=" + threads + " clr=" + clrMB);
                         if (limit > 1 && ws > limit * 0.62)
                         {
                             bool crit = ws > limit * 0.78;
