@@ -170,6 +170,10 @@ namespace NuTeams
             SetJscOption("JSC_largeHeapGrowthFactor", "1.10");
             SetJscOption("JSC_largeHeapSize", "16777216");
             SetJscOption("JSC_useSourceProviderCache", "0");
+            // Teams allocates tens of MB of short-lived JS objects per boot second; without a
+            // per-cycle cap the eden drifts to 100+ MB before a full collection. Request a GC
+            // after 32 MB allocated in a cycle so the heap tracks live size (~50 MB).
+            SetJscOption("JSC_gcMaxHeapSize", "33554432");
         }
 
         static void SetJscOption(string name, string value)

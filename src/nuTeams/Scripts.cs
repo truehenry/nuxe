@@ -338,7 +338,7 @@ namespace NuTeams
     function snap(tag){
       try {
         var app = document.getElementById('app') || document.body;
-        var txt = (document.body ? (document.body.innerText || '') : '').replace(/\s+/g, ' ').trim();
+        var txt = (document.body ? (document.body.textContent || '') : '').replace(/\s+/g, ' ').trim();
         var res = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource') : [];
         var js = 0, jsBytes = 0;
         for (var i = 0; i < res.length; i++) { if (/\.js(\?|$)/.test(res[i].name)) { js++; jsBytes += res[i].encodedBodySize || res[i].transferSize || 0; } }
@@ -350,8 +350,23 @@ namespace NuTeams
         console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ifr=' + ifr.length + ifs + ' ls=' + ls + '/msal' + msal + ' ready=' + document.readyState + ' txt=' + txt.slice(0, 40));
       } catch(e){}
     }
+    var seenRes = {};
+    function resLog(tag){
+      try {
+        var res = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource') : [];
+        var out = [];
+        for (var i = 0; i < res.length; i++) {
+          var n = String(res[i].name || '');
+          if (!n || seenRes[n]) continue;
+          seenRes[n] = 1;
+          var m = n.match(/hashed-assets\/([^\/?#]+)|evergreen-assets\/([^?#]+)/);
+          out.push((m ? (m[1] || m[2]) : n.slice(-40)).slice(0, 42) + ':' + Math.round((res[i].encodedBodySize || res[i].transferSize || 0) / 1024) + 'K');
+        }
+        if (out.length) console.log('[diag res ' + tag + '] n=' + out.length + ' ' + out.join(' ').slice(0, 190));
+      } catch(e){}
+    }
     var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 45000, 60000, 80000];
-    for (var i = 0; i < times.length; i++) (function(t){ setTimeout(function(){ snap(t + 'ms'); }, t); })(times[i]);
+    for (var i = 0; i < times.length; i++) (function(t){ setTimeout(function(){ snap(t + 'ms'); resLog(t + 'ms'); }, t); })(times[i]);
     return 'ok';
   } catch (e) { return 'err ' + e; }
 })()

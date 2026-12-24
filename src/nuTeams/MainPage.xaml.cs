@@ -339,7 +339,10 @@ namespace NuTeams
                     timer.Start();
                 }
 
-                displayScale = GetDisplayScale();
+                // Render at 1.0x (360x640 backing instead of 720x1280): on this 390 MB
+                // process the double-size backing store and tiles cost ~10 MB of GPU
+                // memory and 4x the raster work, which Teams' boot cannot spare.
+                displayScale = 1.0f;
                 SetupInputPane();
                 Log.Write("engine", "start surface=" + Surface.ActualWidth + "x" + Surface.ActualHeight + " scale=" + displayScale + " initialized=" + Osmosis.Initialized);
 
@@ -379,7 +382,7 @@ namespace NuTeams
                         // WebKit self-kills when private bytes exceed 90% of this value
                         // (observed: 351 MB kill threshold for a 390 MB limit). Give it
                         // headroom so the OS limit, not WebKit's watchdog, is the bound.
-                        MemoryLimit = (ulong)(MemoryManager.AppMemoryUsageLimit * 1.25),
+                        MemoryLimit = (ulong)(MemoryManager.AppMemoryUsageLimit * 1.15),
                         UserAgent = BrowserUserAgent,
                         Callback = Marshal.GetFunctionPointerForDelegate(engineCallback),
                         Context = IntPtr.Zero,
@@ -405,6 +408,7 @@ namespace NuTeams
                     // Bytecode disk cache keeps tens of MB of compiled scripts around;
                     // on a 390 MB phone that is a large share of the budget.
                     try { Osmosis.lw_command("bytecode"); Log.Write("engine", "bytecode cache toggled"); } catch (Exception ex) { Log.Error("engine", "bytecode cmd", ex); }
+                    try { Osmosis.lw_memory_report(); } catch { }
                     nextMemReportAt = engineStartedAt.AddSeconds(3);
                 }
 
@@ -526,7 +530,7 @@ namespace NuTeams
                                 if (!Osmosis.Initialized) return;
                                 double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
                                 double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
-                                if (limit <= 1 || ws < limit * 0.86) return;
+                                if (limit <= 1 || ws < limit * 0.78) return;
                                 DateTime now = DateTime.UtcNow;
                                 if ((now - lastMemPressure).TotalSeconds < 3.0) return;
                                 lastMemPressure = now;
@@ -610,10 +614,10 @@ namespace NuTeams
                         Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
-                        if (limit > 1 && ws > limit * 0.72)
+                        if (limit > 1 && ws > limit * 0.62)
                         {
-                            bool crit = ws > limit * 0.86;
-                            double gap = crit ? 2.5 : 5.0;
+                            bool crit = ws > limit * 0.78;
+                            double gap = crit ? 2.0 : 4.0;
                             if ((now - lastMemPressure).TotalSeconds >= gap)
                             {
                                 lastMemPressure = now;
