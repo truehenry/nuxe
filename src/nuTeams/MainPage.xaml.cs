@@ -530,7 +530,7 @@ namespace NuTeams
                                 if (!Osmosis.Initialized) return;
                                 double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
                                 double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
-                                if (limit <= 1 || ws < limit * 0.78) return;
+                                if (limit <= 1 || ws < limit * 0.82) return;
                                 DateTime now = DateTime.UtcNow;
                                 if ((now - lastMemPressure).TotalSeconds < 3.0) return;
                                 lastMemPressure = now;
@@ -617,10 +617,10 @@ namespace NuTeams
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive +
                             " clr=" + clrMB);
-                        if (limit > 1 && ws > limit * 0.62)
+                        if (limit > 1 && ws > limit * 0.65)
                         {
-                            bool crit = ws > limit * 0.78;
-                            double gap = crit ? 2.0 : 4.0;
+                            bool crit = ws > limit * 0.82;
+                            double gap = crit ? 2.5 : 4.0;
                             if ((now - lastMemPressure).TotalSeconds >= gap)
                             {
                                 lastMemPressure = now;

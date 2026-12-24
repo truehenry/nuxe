@@ -161,8 +161,11 @@ namespace NuTeams
             }
             catch { }
             // Tune JavaScriptCore for a 390 MB process: keep the JS heap close to live
-            // size instead of doubling it (JIT stays on: disabling it made Teams' heavy
-            // synchronous JS 4-5x slower, which kept memory churning longer).
+            // size instead of doubling it. JIT off: every critical memory release calls
+            // deleteAllCode(), so under pressure JIT code is thrown away and rebuilt
+            // constantly anyway; without JIT the release is free and the compiler data
+            // (20-30 MB) is never allocated.
+            SetJscOption("JSC_useJIT", "0");
             SetJscOption("JSC_smallHeapRAMFraction", "0.01");
             SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
             SetJscOption("JSC_smallHeapGrowthFactor", "1.25");
@@ -172,8 +175,9 @@ namespace NuTeams
             SetJscOption("JSC_useSourceProviderCache", "0");
             // Teams allocates tens of MB of short-lived JS objects per boot second; without a
             // per-cycle cap the eden drifts to 100+ MB before a full collection. Request a GC
-            // after 32 MB allocated in a cycle so the heap tracks live size (~50 MB).
-            SetJscOption("JSC_gcMaxHeapSize", "33554432");
+            // after 16 MB allocated in a cycle (in every VM, including the CDL worker) so the
+            // heap tracks live size (~50 MB main, ~100 MB worker) instead of overshooting.
+            SetJscOption("JSC_gcMaxHeapSize", "16777216");
         }
 
         static void SetJscOption(string name, string value)
