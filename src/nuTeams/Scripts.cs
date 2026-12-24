@@ -147,6 +147,15 @@ namespace NuTeams
         public const string PlatformShim = @"
 (function(){
   try {
+    // Pick the smaller CDL worker (minimal GraphQL schema) via the experience
+    // loader's own localStorage override; read by ecsSettings() when the
+    // ExperienceLoader is constructed, after this script has run.
+    var ek = 'tmp.react-web-client.experience-loader-ecs-flags';
+    var ev = JSON.stringify({ enableMinimalSchemaWorker: true });
+    if (localStorage.getItem(ek) !== ev) localStorage.setItem(ek, ev);
+    console.log('[shim] ecs flags ' + localStorage.getItem(ek));
+  } catch(e){}
+  try {
     if (window.__nteamsShim) return 'ok';
     window.__nteamsShim = 1;
     var nav = window.navigator;

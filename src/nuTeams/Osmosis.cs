@@ -177,7 +177,7 @@ namespace NuTeams
             // per-cycle cap the eden drifts to 100+ MB before a full collection. Request a GC
             // after 16 MB allocated in a cycle (in every VM, including the CDL worker) so the
             // heap tracks live size (~50 MB main, ~100 MB worker) instead of overshooting.
-            SetJscOption("JSC_gcMaxHeapSize", "16777216");
+            SetJscOption("JSC_gcMaxHeapSize", "12582912");
         }
 
         static void SetJscOption(string name, string value)
