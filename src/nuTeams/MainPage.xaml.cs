@@ -524,8 +524,11 @@ namespace NuTeams
                             uiActions.Enqueue(() =>
                             {
                                 if (!Osmosis.Initialized) return;
+                                double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
+                                double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
+                                if (limit <= 1 || ws < limit * 0.93) return;
                                 DateTime now = DateTime.UtcNow;
-                                if ((now - lastMemPressure).TotalSeconds < 1.5) return;
+                                if ((now - lastMemPressure).TotalSeconds < 3.0) return;
                                 lastMemPressure = now;
                                 try { Osmosis.lw_memory_pressure(1); } catch { }
                             });
@@ -607,11 +610,11 @@ namespace NuTeams
                         Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
-                        if (limit > 1 && ws > limit * 0.55)
+                        if (limit > 1 && ws > limit * 0.78)
                         {
-                            bool crit = ws > limit * 0.66;
-                            double gap = crit ? 1.0 : 2.0;
-                            if ((now - lastMemPressure).TotalSeconds >= Math.Max(gap, 1.5))
+                            bool crit = ws > limit * 0.93;
+                            double gap = crit ? 2.0 : 6.0;
+                            if ((now - lastMemPressure).TotalSeconds >= gap)
                             {
                                 lastMemPressure = now;
                                 Log.Write("mem", "pressure critical=" + (crit ? 1 : 0) + " uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture));
@@ -624,7 +627,7 @@ namespace NuTeams
                 if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt &&
                     (now - engineStartedAt).TotalSeconds < 240)
                 {
-                    nextMemReportAt = now.AddSeconds(8);
+                    nextMemReportAt = now.AddSeconds(15);
                     traceLogged = 0;
                     try { Osmosis.lw_memory_report(); } catch { }
                 }
