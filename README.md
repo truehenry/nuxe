@@ -66,7 +66,7 @@ See [platform feasibility](docs/feasibility.md) and [X startup observations](doc
 # nuTeams spike (Teams for Windows Phone 10)
 
 `src/nuTeams/` is a fork of the nuXe Windows Phone shell pointed at the school/work
-Teams web app (`https://teams.microsoft.com/`) with a mobile-Safari user agent. It is
+Teams web app (`https://teams.microsoft.com/`) with a desktop-Safari user agent. It is
 a feasibility spike for chat, channels, Assignments, calendar and files (no calls,
 media playback, push or passkeys), built on the same `OsmosisView.Runtime` framework.
 See [Teams spike notes](docs/teams-spike.md) for what changed and what to capture on

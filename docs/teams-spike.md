@@ -13,7 +13,8 @@ playback, notifications/push, passkeys, managed-device/compliance policies.
 
 ## What differs from nuXe
 
-- `HomeUrl` is `https://teams.microsoft.com/`; **mobile Safari (iPhone, iOS 18.6)** UA
+- `HomeUrl` is `https://teams.microsoft.com/`; **desktop Safari (macOS, 18.6)** UA
+  because Teams redirects all mobile/tablet UAs to `/v2/unsupported-browser`
   is the engine default for every view/host (Teams and `login.microsoftonline.com`).
 - **No second WebKit view.** nuXe established that creating a second view kills the
   process on this phone, so `window.open` popups are refused (`lw_window_reply` with a
@@ -47,7 +48,7 @@ Osmosis certificate may already be trusted from nuXe.
 
 ## What to capture on the Lumia 735
 
-1. Does `teams.microsoft.com` load under the mobile-Safari UA, or is there an
+1. Does `teams.microsoft.com` load under the desktop-Safari UA, or is there an
    unsupported-browser wall? Note console lines (`[con]`) and last `[nav]` lines.
 2. Sign in with the school account (`login.microsoftonline.com` redirect): does the
    chain complete in the main view, and does it return to Teams signed in? Does a

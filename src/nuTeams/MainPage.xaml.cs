@@ -29,9 +29,9 @@ namespace NuTeams
         // (login.microsoftonline.com) is followed in this same view because this
         // phone cannot host a second WebKit view.
         const string HomeUrl = "https://teams.microsoft.com/";
-        // Present as mobile Safari so Teams serves its supported mobile web layout
-        // instead of an unsupported-browser page or a desktop-only layout.
-        const string MobileUserAgent = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Mobile/15E148 Safari/604.1";
+        // Teams redirects every phone/tablet UA to /v2/unsupported-browser on this
+        // endpoint, so present as desktop Safari (same WebKit family as the engine).
+        const string BrowserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
 
         const int ScriptCalm = 1;
         const int ScriptScroll = 2;
@@ -354,7 +354,7 @@ namespace NuTeams
                         Data = local.Path,
                         Cache = cache.Path,
                         MemoryLimit = MemoryManager.AppMemoryUsageLimit,
-                        UserAgent = MobileUserAgent,
+                        UserAgent = BrowserUserAgent,
                         Callback = Marshal.GetFunctionPointerForDelegate(engineCallback),
                         Context = IntPtr.Zero,
                         Downloads = downloadPath,
@@ -400,10 +400,10 @@ namespace NuTeams
                 main.Input = new InputController(Surface, () => main == null ? IntPtr.Zero : main.View);
                 hosts[view] = main;
                 main.Input.Attach();
-                Osmosis.lw_view_set_user_agent(view, MobileUserAgent);
+                Osmosis.lw_view_set_user_agent(view, BrowserUserAgent);
                 Osmosis.lw_view_set_visible(view, 1);
                 Osmosis.lw_view_load_url(view, HomeUrl);
-                Log.Immediate("engine", "load_url " + HomeUrl + " ua=" + MobileUserAgent);
+                Log.Immediate("engine", "load_url " + HomeUrl + " ua=" + BrowserUserAgent);
                 initialising = false;
             }
             catch (Exception ex)
