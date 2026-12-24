@@ -235,7 +235,18 @@ namespace NuTeams
           var id = wcount;
           var full = '';
           try { full = new URL(String(url), location.href).href; } catch(e){ full = String(url); }
-          console.log('[nu worker] #' + id + ' new ' + full.slice(-75));
+          var path = full.split('#')[0];
+          var st = '';
+          try {
+            var lines = String(new Error().stack || '').split('\n');
+            var keep = [];
+            for (var li = 1; li < lines.length && keep.length < 4; li++) {
+              var ln = lines[li].trim();
+              if (ln && ln.indexOf('WrappedWorker') < 0) keep.push(ln.replace(/https:\/\/[^\/]+/g, '').slice(0, 70));
+            }
+            st = ' @ ' + keep.join(' <- ');
+          } catch(e){}
+          console.log('[nu worker] #' + id + ' new ' + path.slice(-90) + ' hash=' + (full.length - path.length) + st);
           var w = opts !== undefined ? new W(url, opts) : new W(url);
           var msgs = 0;
           try {
@@ -272,7 +283,7 @@ namespace NuTeams
           var id = swcount;
           var full = '';
           try { full = new URL(String(url), location.href).href; } catch(e){ full = String(url); }
-          console.log('[nu shared] #' + id + ' new ' + full.slice(-75));
+          console.log('[nu shared] #' + id + ' new ' + full.split('#')[0].slice(-90) + ' hash=' + (full.length - full.split('#')[0].length));
           var w = opts !== undefined ? new SW(url, opts) : new SW(url);
           try {
             var msgs = 0;

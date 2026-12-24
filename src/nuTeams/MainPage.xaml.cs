@@ -634,7 +634,7 @@ namespace NuTeams
                 if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt &&
                     (now - engineStartedAt).TotalSeconds < 240)
                 {
-                    nextMemReportAt = now.AddSeconds(15);
+                    nextMemReportAt = now.AddSeconds(5);
                     traceLogged = 0;
                     try { Osmosis.lw_memory_report(); } catch { }
                 }
