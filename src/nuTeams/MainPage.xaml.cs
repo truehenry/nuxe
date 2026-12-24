@@ -119,7 +119,6 @@ namespace NuTeams
         DateTime lastHeartbeat = DateTime.MinValue;
         DateTime lastMemReport = DateTime.MinValue;
         DateTime lastMemPressure = DateTime.MinValue;
-        DateTime traceOffAt = DateTime.MinValue;
         DateTime nextMemReportAt = DateTime.MinValue;
         int traceLogged;
         int dropLogged;
@@ -354,6 +353,20 @@ namespace NuTeams
 
                     StorageFolder local = ApplicationData.Current.LocalFolder;
                     StorageFolder cache = await local.CreateFolderAsync("cache", CreationCollisionOption.OpenIfExists);
+                    // The compiled-script cache is tens of MB and WebKit loads its index
+                    // into memory at lw_init; drop it before opening the engine, then
+                    // keep bytecode caching off (see lw_command below).
+                    try
+                    {
+                        StorageFolder webkitCache = await cache.CreateFolderAsync("WebKitCache", CreationCollisionOption.OpenIfExists);
+                        StorageFolder bytecode = await webkitCache.TryGetItemAsync("JSBytecode") as StorageFolder;
+                        if (bytecode != null)
+                        {
+                            await bytecode.DeleteAsync(StorageDeleteOption.PermanentDelete);
+                            Log.Write("engine", "deleted JSBytecode cache");
+                        }
+                    }
+                    catch (Exception ex) { Log.Error("engine", "delete bytecode cache", ex); }
                     string downloadPath = await PrepareDownloadFolder(local);
 
                     engineCallback = OnEngineEvent;
@@ -384,13 +397,14 @@ namespace NuTeams
                     Osmosis.Initialized = true;
                     initialised = true;
                     engineStartedAt = DateTime.UtcNow;
-                    // Trace events allocate a string per engine step and the default
-                    // seems to be on; keep it off except around lw_memory_report.
-                    try { Osmosis.lw_trace_enable(0); } catch { }
+                    // Console forwarding only seems to work once trace is enabled
+                    // (0.1.0.6/0.1.0.7 called this and had [con]; 0.1.0.8 did not).
+                    try { Osmosis.lw_trace_enable(1); Log.Write("engine", "trace enabled"); }
+                    catch (Exception ex) { Log.Error("engine", "trace enable", ex); }
                     // Bytecode disk cache keeps tens of MB of compiled scripts around;
                     // on a 390 MB phone that is a large share of the budget.
                     try { Osmosis.lw_command("bytecode"); Log.Write("engine", "bytecode cache toggled"); } catch (Exception ex) { Log.Error("engine", "bytecode cmd", ex); }
-                    nextMemReportAt = engineStartedAt.AddSeconds(12);
+                    nextMemReportAt = engineStartedAt.AddSeconds(3);
                 }
 
                 double w = Math.Max(1.0, Surface.ActualWidth);
@@ -593,8 +607,8 @@ namespace NuTeams
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
                         if (limit > 1 && ws > limit * 0.55)
                         {
-                            bool crit = ws > limit * 0.72;
-                            double gap = crit ? 1.5 : 2.5;
+                            bool crit = ws > limit * 0.66;
+                            double gap = crit ? 1.0 : 2.0;
                             if ((now - lastMemPressure).TotalSeconds >= gap)
                             {
                                 lastMemPressure = now;
@@ -605,18 +619,11 @@ namespace NuTeams
                     }
                     catch { }
                 }
-                if (traceOffAt != DateTime.MinValue && now >= traceOffAt)
-                {
-                    traceOffAt = DateTime.MinValue;
-                    try { Osmosis.lw_trace_enable(0); } catch { }
-                }
                 if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt &&
-                    (now - engineStartedAt).TotalSeconds < 150)
+                    (now - engineStartedAt).TotalSeconds < 240)
                 {
-                    nextMemReportAt = now.AddSeconds(20);
+                    nextMemReportAt = now.AddSeconds(8);
                     traceLogged = 0;
-                    try { Osmosis.lw_trace_enable(1); } catch { }
-                    traceOffAt = now.AddMilliseconds(900);
                     try { Osmosis.lw_memory_report(); } catch { }
                 }
                 if ((now - lastNetworkCheck).TotalMilliseconds >= 4000)
