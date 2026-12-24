@@ -157,31 +157,38 @@ namespace NuTeams
   } catch(e){}
   try {
     // Drop the other clouds' config bundles (ag08/ag09/dod/gallatin/gcchigh/life)
-    // from the loader's preload list: on prod only config-prod is used, and the
-    // others were all fetched and parsed at boot (~8 MB of script).
-    (function(){
-      var tries = 0;
-      function apply() {
-        try {
-          var lc = window.loaderConfig;
-          if (!lc || !lc.chunks || !lc.chunks.length) {
-            if (++tries < 80) setTimeout(apply, 50);
-            return;
-          }
-          var all = lc.chunks, keep = [];
-          for (var i = 0; i < all.length; i++) {
-            var p = String((all[i] && all[i].path) || '');
-            if (p.indexOf('/config-') >= 0 && p.indexOf('/config-prod-') < 0) continue;
-            keep.push(all[i]);
-          }
-          if (keep.length !== all.length) {
-            localStorage.setItem('tmp.experienceLoaderOverrides', JSON.stringify({ chunks: keep }));
-            console.log('[shim] chunks ' + all.length + ' -> ' + keep.length);
-          }
-        } catch(e){}
-      }
-      apply();
-    })();
+    // from the loader manifest: on prod only config-prod is used, and the others
+    // were all fetched and evaluated at boot. loaderConfig is assigned inline in
+    // the page head, so intercept that assignment synchronously and seed the
+    // loader's localStorage override before the ExperienceLoader is constructed.
+    var __ovKey = 'tmp.experienceLoaderOverrides';
+    var __applyLoaderOverride = function(lc){
+      try {
+        if (!lc || !lc.manifest || !lc.manifest.buildTimeConfigs) return;
+        var m = lc.manifest, all = m.buildTimeConfigs, keep = [];
+        for (var i = 0; i < all.length; i++) {
+          var p = String((all[i] && all[i].path) || '');
+          if (p.indexOf('/config-') >= 0 && p.indexOf('/config-prod-') < 0) continue;
+          keep.push(all[i]);
+        }
+        if (keep.length === all.length) return;
+        var mm = {};
+        for (var k in m) { if (Object.prototype.hasOwnProperty.call(m, k)) mm[k] = m[k]; }
+        mm.buildTimeConfigs = keep;
+        localStorage.setItem(__ovKey, JSON.stringify({ manifest: mm }));
+        console.log('[shim] buildTimeConfigs ' + all.length + ' -> ' + keep.length);
+      } catch(e){}
+    };
+    if (window.loaderConfig) {
+      __applyLoaderOverride(window.loaderConfig);
+    } else {
+      var __lcVal;
+      Object.defineProperty(window, 'loaderConfig', {
+        configurable: true,
+        get: function(){ return __lcVal; },
+        set: function(v){ __lcVal = v; __applyLoaderOverride(v); }
+      });
+    }
   } catch(e){}
   try {
     if (window.__nteamsShim) return 'ok';
