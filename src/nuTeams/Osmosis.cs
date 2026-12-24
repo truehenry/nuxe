@@ -142,8 +142,6 @@ namespace NuTeams
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
         public static extern IntPtr GetModuleHandle(string moduleName);
 
-        public delegate int WidePutenvDelegate(IntPtr name, IntPtr value);
-
         static bool jscEnvApplied;
 
         // Set JSC_* options in the process environment as early as possible (before
