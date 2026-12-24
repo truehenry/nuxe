@@ -256,6 +256,37 @@ namespace NuTeams
             st = ' @ ' + keep.join(' <- ');
           } catch(e){}
           console.log('[nu worker] #' + id + ' new ' + path.slice(-90) + ' hash=' + (full.length - path.length) + st);
+          // The telemetry worker is a second JavaScript VM (~60 MB) that only batches
+          // analytics events and never touches the UI: replace it with a tiny in-page
+          // stub that answers the initialization/batch/flush handshake.
+          if (path.indexOf('precompiled-telemetry-web-worker') >= 0) {
+            console.log('[nu worker] #' + id + ' fake-telemetry');
+            var self2 = {};
+            var listeners = [], timers = [], sentInit = false;
+            var emit = function(msg){
+              var ev = { data: msg };
+              try { if (typeof self2.onmessage === 'function') self2.onmessage(ev); } catch(e){}
+              for (var i = 0; i < listeners.length; i++) { try { listeners[i].call(self2, ev); } catch(e){} }
+            };
+            var later = function(msg){ timers.push(setTimeout(function(){ emit(msg); }, 0)); };
+            self2.onmessage = null; self2.onerror = null;
+            self2.postMessage = function(data, transfer){
+              try {
+                var name = (data && typeof data === 'object') ? data.name : data;
+                name = String(name || '');
+                console.log('[nu worker] #' + id + ' fake recv ' + name.slice(0, 40));
+                if (name === 'initialize') { if (!sentInit) { sentInit = true; later({ name: 'workerInitialized', params: undefined }); } }
+                else if (name === 'batch') { later({ name: 'batchDone', params: undefined }); }
+                else if (name === 'flush') { later({ name: 'flushed', params: undefined }); }
+                else if (name === 'reinitTelemetryTransport') { later({ name: 'flushedForReinit', params: undefined }); }
+                else if (name === 'getSessionId') { later({ name: 'sessionId', params: { value: '00000000-0000-0000-0000-000000000000' } }); }
+              } catch(e){}
+            };
+            self2.addEventListener = function(t, fn){ if (t === 'message' && fn) listeners.push(fn); };
+            self2.removeEventListener = function(t, fn){ var i = listeners.indexOf(fn); if (i >= 0) listeners.splice(i, 1); };
+            self2.terminate = function(){ for (var i = 0; i < timers.length; i++) { try { clearTimeout(timers[i]); } catch(e){} } listeners = []; };
+            return self2;
+          }
           var w = opts !== undefined ? new W(url, opts) : new W(url);
           var msgs = 0;
           try {
