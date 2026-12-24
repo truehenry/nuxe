@@ -36,6 +36,8 @@ namespace NuTeams
         const int ScriptCalm = 1;
         const int ScriptScroll = 2;
         const int ScriptHealth = 4;
+        const int ScriptMobile = 8;
+        const int ScriptProbe = 16;
 
         // Health watchdog: a tiny script round-trip proves the page's own JavaScript
         // thread still runs. A view whose web process died keeps its last frame and
@@ -114,6 +116,7 @@ namespace NuTeams
         DateTime engineStartedAt = DateTime.MinValue;
         DateTime lastHeartbeat = DateTime.MinValue;
         DateTime lastMemReport = DateTime.MinValue;
+        DateTime lastMemPressure = DateTime.MinValue;
 
         const string SplashPurple = "#4B53BC";
 
@@ -577,6 +580,11 @@ namespace NuTeams
                                 " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                                 " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
                         }
+                        if (limit > 1 && ws > limit * 0.70 && (now - lastMemPressure).TotalSeconds >= 4)
+                        {
+                            lastMemPressure = now;
+                            try { Osmosis.lw_memory_pressure(ws > limit * 0.88 ? 1 : 0); } catch { }
+                        }
                     }
                     catch { }
                 }
@@ -861,6 +869,7 @@ namespace NuTeams
                 host.Committed = true;
                 host.Failed = false;
                 SendCalmScript(host);
+                SendMobileScript(host);
             }
             else if (state == Osmosis.LW_LOAD_FINISHED)
             {
@@ -868,6 +877,8 @@ namespace NuTeams
                 host.Finished = true;
                 host.Failed = false;
                 SendCalmScript(host);
+                SendMobileScript(host);
+                SendProbeScript(host);
                 if (host == main)
                 {
                     ErrorOverlay.Visibility = Visibility.Collapsed;
@@ -969,6 +980,18 @@ namespace NuTeams
         {
             if (host == null || host.View == IntPtr.Zero) return;
             try { Osmosis.lw_view_run_script(host.View, ScriptCalm, Scripts.Calm); } catch { }
+        }
+
+        void SendMobileScript(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptMobile, Scripts.MobileFit); } catch { }
+        }
+
+        void SendProbeScript(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptProbe, Scripts.Probe); } catch { }
         }
 
         void SendHealth(ViewHost host)
