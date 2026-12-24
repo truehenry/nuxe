@@ -52,7 +52,7 @@ namespace NuTeams
         DateTime nextHealthAt = DateTime.MinValue;
         int healthMisses;
         int healthRecoveries;
-        int consoleBudget = 450;
+        int consoleBudget = 700;
 
         internal static MainPage Current;
 
@@ -119,6 +119,9 @@ namespace NuTeams
         DateTime lastHeartbeat = DateTime.MinValue;
         DateTime lastMemReport = DateTime.MinValue;
         DateTime lastMemPressure = DateTime.MinValue;
+        DateTime traceOffAt = DateTime.MinValue;
+        DateTime nextMemReportAt = DateTime.MinValue;
+        int traceLogged;
 
         const string SplashPurple = "#4B53BC";
 
@@ -377,8 +380,9 @@ namespace NuTeams
                     Osmosis.Initialized = true;
                     initialised = true;
                     engineStartedAt = DateTime.UtcNow;
-                    try { Osmosis.lw_trace_enable(1); Log.Write("engine", "trace enabled"); }
-                    catch (Exception ex) { Log.Error("engine", "trace enable", ex); }
+                    // Tracing allocates a line per engine step; keep it off except for
+                    // short windows around lw_memory_report / memory pressure.
+                    nextMemReportAt = engineStartedAt.AddSeconds(12);
                 }
 
                 double w = Math.Max(1.0, Surface.ActualWidth);
@@ -494,12 +498,11 @@ namespace NuTeams
                         Log.Write("mem", "increased level=" + level + " uiMB=" + ((double)MemoryManager.AppMemoryUsage / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture) + " limitMB=" + ((double)MemoryManager.AppMemoryUsageLimit / 1048576.0).ToString("0.0", CultureInfo.InvariantCulture));
                         if (level == AppMemoryUsageLevel.High || level == AppMemoryUsageLevel.OverLimit)
                         {
-                            bool critical = level == AppMemoryUsageLevel.OverLimit || MemoryManager.AppMemoryUsage > (MemoryManager.AppMemoryUsageLimit * 90) / 100;
                             uiActions.Enqueue(() =>
                             {
                                 if (Osmosis.Initialized)
                                 {
-                                    try { Osmosis.lw_memory_pressure(critical ? 1 : 0); } catch { }
+                                    try { Osmosis.lw_memory_pressure(1); } catch { }
                                 }
                             });
                         }
@@ -580,20 +583,32 @@ namespace NuTeams
                         Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
-                        if (limit > 1 && ws > limit * 0.62 && (now - lastMemPressure).TotalSeconds >= 3)
+                        if (limit > 1 && ws > limit * 0.55)
                         {
-                            lastMemPressure = now;
-                            bool crit = ws > limit * 0.80;
-                            Log.Write("mem", "pressure critical=" + (crit ? 1 : 0) + " uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture));
-                            try { Osmosis.lw_memory_pressure(crit ? 1 : 0); } catch { }
+                            bool crit = ws > limit * 0.72;
+                            double gap = crit ? 1.5 : 2.5;
+                            if ((now - lastMemPressure).TotalSeconds >= gap)
+                            {
+                                lastMemPressure = now;
+                                Log.Write("mem", "pressure critical=" + (crit ? 1 : 0) + " uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture));
+                                try { Osmosis.lw_memory_pressure(crit ? 1 : 0); } catch { }
+                            }
                         }
                     }
                     catch { }
                 }
-                if (engineStartedAt != DateTime.MinValue && (now - lastMemReport).TotalMilliseconds >= 2500 &&
-                    (now - engineStartedAt).TotalSeconds < 60)
+                if (traceOffAt != DateTime.MinValue && now >= traceOffAt)
                 {
-                    lastMemReport = now;
+                    traceOffAt = DateTime.MinValue;
+                    try { Osmosis.lw_trace_enable(0); } catch { }
+                }
+                if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt &&
+                    (now - engineStartedAt).TotalSeconds < 150)
+                {
+                    nextMemReportAt = now.AddSeconds(20);
+                    traceLogged = 0;
+                    try { Osmosis.lw_trace_enable(1); } catch { }
+                    traceOffAt = now.AddMilliseconds(900);
                     try { Osmosis.lw_memory_report(); } catch { }
                 }
                 if ((now - lastNetworkCheck).TotalMilliseconds >= 4000)
@@ -829,6 +844,13 @@ namespace NuTeams
                     break;
                 case Osmosis.LW_EVENT_PROGRESS:
                     break;
+                case Osmosis.LW_EVENT_TRACE:
+                    if (traceLogged < 80 && !string.IsNullOrEmpty(ev.Text))
+                    {
+                        traceLogged++;
+                        Log.Write("trace", SanitizeConsole(ev.Text));
+                    }
+                    break;
             }
         }
 
@@ -1044,7 +1066,7 @@ namespace NuTeams
             foreach (char c in text)
             {
                 sb.Append(c == '\r' || c == '\n' || c == '\t' ? ' ' : (char.IsControl(c) ? ' ' : c));
-                if (sb.Length >= 180) break;
+                if (sb.Length >= 320) break;
             }
             string s = sb.ToString().Trim();
             // Never let a stray page message carry an address or a token into the log.

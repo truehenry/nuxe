@@ -140,17 +140,21 @@ namespace NuTeams
   setTimeout(function(){ report('15s'); }, 15000);
 })()
 ";
-        // This WebKit port has no ServiceWorker API, and Teams calls
-        // navigator.serviceWorker.getRegistration() without guarding it. A minimal
-        // no-op shim lets the experience loader finish instead of rejecting.
+        // This WebKit port has no ServiceWorker or CacheStorage support, and Teams calls
+        // navigator.serviceWorker.getRegistration() / caches.open() without guarding.
+        // Minimal in-memory shims let the experience loader finish instead of rejecting
+        // or waiting on WebKit's broken SW-backed Cache API ("Context is stopped").
         public const string PlatformShim = @"
 (function(){
   try {
     if (window.__nteamsShim) return 'ok';
     window.__nteamsShim = 1;
     var nav = window.navigator;
+    var noop = function(){};
+    function defProp(obj, name, desc){
+      try { Object.defineProperty(obj, name, desc); return true; } catch(e){ return false; }
+    }
     if (!nav.serviceWorker) {
-      var noop = function(){};
       function FakeRegistration(){
         this.scope = (location.origin || '') + '/';
         this.installing = null; this.waiting = null; this.active = null;
@@ -171,20 +175,64 @@ namespace NuTeams
         dispatchEvent: function(){ return false; },
         startMessages: noop
       };
-      try {
-        Object.defineProperty(Object.getPrototypeOf(nav), 'serviceWorker', { get: function(){ return sw; }, configurable: true });
-      } catch (e) {
-        try { nav.serviceWorker = sw; } catch (e2) {}
+      if (!defProp(Object.getPrototypeOf(nav), 'serviceWorker', { get: function(){ return sw; }, configurable: true })) {
+        defProp(nav, 'serviceWorker', { value: sw, configurable: true, writable: true });
       }
     }
+    // Fast in-memory CacheStorage.
     try {
-      if (location.hostname === 'teams.cloud.microsoft' && (location.search || location.hash)) {
-        var clean = location.pathname || '/';
-        try { history.replaceState(null, '', clean); } catch (e) {}
-        try { window.msalHashLocation = ''; } catch (e) {}
-        console.log('[shim] stripped cloud url');
+      function keyOf(req){ try { return typeof req === 'string' ? req : String((req && req.url) || req); } catch(e){ return '' + req; } }
+      function cloneOrSame(v){ try { return v && v.clone ? v.clone() : v; } catch(e){ return v; } }
+      function FakeCache(name){ this.__name = name; this.__m = {}; }
+      FakeCache.prototype.match = function(req){ var v = this.__m[keyOf(req)]; return Promise.resolve(v ? cloneOrSame(v) : undefined); };
+      FakeCache.prototype.matchAll = function(){ var out = []; for (var x in this.__m) out.push(cloneOrSame(this.__m[x])); return Promise.resolve(out); };
+      FakeCache.prototype.add = function(){ return Promise.resolve(); };
+      FakeCache.prototype.addAll = function(){ return Promise.resolve(); };
+      FakeCache.prototype.put = function(req, res){ try { this.__m[keyOf(req)] = res; } catch(e){} return Promise.resolve(); };
+      FakeCache.prototype.delete = function(req){ var k = keyOf(req), had = Object.prototype.hasOwnProperty.call(this.__m, k); try { delete this.__m[k]; } catch(e){} return Promise.resolve(had); };
+      FakeCache.prototype.keys = function(){ return Promise.resolve([]); };
+      var cachesMap = {};
+      var cs = {
+        open: function(n){ n = String(n); if (!cachesMap[n]) cachesMap[n] = new FakeCache(n); return Promise.resolve(cachesMap[n]); },
+        keys: function(){ return Promise.resolve(Object.keys(cachesMap)); },
+        has: function(n){ return Promise.resolve(!!cachesMap[String(n)]); },
+        delete: function(n){ n = String(n); var had = !!cachesMap[n]; try { delete cachesMap[n]; } catch(e){} return Promise.resolve(had); },
+        match: function(){ return Promise.resolve(undefined); },
+        matchAll: function(){ return Promise.resolve([]); },
+        addEventListener: noop, removeEventListener: noop, dispatchEvent: function(){ return false; }
+      };
+      if (!defProp(window, 'caches', { value: cs, configurable: true, writable: true })) {
+        defProp(Object.getPrototypeOf(window), 'caches', { value: cs, configurable: true, writable: true });
       }
-    } catch (e) {}
+      if (!window.CacheStorage) window.CacheStorage = function(){};
+    } catch(e){}
+    // navigator.locks and BroadcastChannel (single tab: no cross-tab coordination needed).
+    try {
+      if (!nav.locks) {
+        var locks = {
+          request: function(name, opts, cb){
+            var fn = (typeof opts === 'function') ? opts : cb;
+            try { return Promise.resolve(fn ? fn({ name: String(name), mode: 'exclusive' }) : undefined); }
+            catch(e){ return Promise.reject(e); }
+          },
+          query: function(){ return Promise.resolve({ held: [], pending: [] }); },
+          addEventListener: noop, removeEventListener: noop
+        };
+        if (!defProp(Object.getPrototypeOf(nav), 'locks', { get: function(){ return locks; }, configurable: true })) {
+          defProp(nav, 'locks', { value: locks, configurable: true, writable: true });
+        }
+      }
+    } catch(e){}
+    try {
+      if (!window.BroadcastChannel) {
+        window.BroadcastChannel = function(name){ this.name = String(name); this.onmessage = null; };
+        window.BroadcastChannel.prototype.postMessage = noop;
+        window.BroadcastChannel.prototype.close = noop;
+        window.BroadcastChannel.prototype.addEventListener = noop;
+        window.BroadcastChannel.prototype.removeEventListener = noop;
+        window.BroadcastChannel.prototype.dispatchEvent = function(){ return false; };
+      }
+    } catch(e){}
     return 'ok';
   } catch (e) { return 'err ' + e; }
 })()
@@ -246,6 +294,27 @@ namespace NuTeams
     try {
       console.log('[diag] secure=' + window.isSecureContext + ' sw=' + (navigator.serviceWorker ? 1 : 0) + ' tt=' + (window.trustedTypes ? 1 : 0) + ' idb=' + (window.indexedDB ? 1 : 0) + ' subtle=' + (window.crypto && window.crypto.subtle ? 1 : 0));
     } catch(e){}
+    function logIframe(f){
+      try {
+        var src = String(f.src || f.getAttribute('src') || '');
+        console.log('[diag ifr+] len=' + src.length + ' ' + src.slice(0, 260));
+        if (!f.__nuWatched) {
+          f.__nuWatched = 1;
+          f.addEventListener('load', function(){ console.log('[diag ifr load] ' + String(f.src || '').slice(0, 150)); });
+          f.addEventListener('error', function(){ console.log('[diag ifr err] ' + String(f.src || '').slice(0, 150)); });
+        }
+      } catch(e){}
+    }
+    try {
+      window.addEventListener('message', function(e){
+        try {
+          var d = e.data, t = typeof d, s = '';
+          if (typeof d === 'string') s = d.slice(0, 70);
+          else if (d && typeof d === 'object') { try { s = Object.keys(d).slice(0, 12).join(','); } catch(x){} }
+          console.log('[diag msg] from=' + String(e.origin || '').slice(0, 60) + ' t=' + t + ' ' + s);
+        } catch(x){}
+      }, true);
+    } catch(e){}
     try {
       var mo = new MutationObserver(function(muts){
         try {
@@ -255,11 +324,11 @@ namespace NuTeams
               var n = added[k];
               if (!n || n.nodeType !== 1) continue;
               if (n.tagName === 'IFRAME' || n.tagName === 'FRAME') {
-                console.log('[diag ifr+] ' + String(n.src || n.getAttribute('src') || '').slice(0, 110));
+                logIframe(n);
                 continue;
               }
               var fs = n.querySelectorAll ? n.querySelectorAll('iframe') : [];
-              for (var q = 0; q < fs.length && q < 4; q++) console.log('[diag ifr+] ' + String(fs[q].src || fs[q].getAttribute('src') || '').slice(0, 110));
+              for (var q = 0; q < fs.length && q < 4; q++) logIframe(fs[q]);
             }
           }
         } catch(e){}
@@ -275,11 +344,13 @@ namespace NuTeams
         for (var i = 0; i < res.length; i++) { if (/\.js(\?|$)/.test(res[i].name)) { js++; jsBytes += res[i].encodedBodySize || res[i].transferSize || 0; } }
         var ifr = document.querySelectorAll('iframe');
         var ifs = '';
-        for (var j = 0; j < ifr.length && j < 2; j++) ifs += ' ' + String(ifr[j].src || ifr[j].getAttribute('src') || '-').slice(0, 45);
-        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ifr=' + ifr.length + ifs + ' ready=' + document.readyState + ' txt=' + txt.slice(0, 50));
+        for (var j = 0; j < ifr.length && j < 2; j++) ifs += '|' + String(ifr[j].src || ifr[j].getAttribute('src') || '-').slice(0, 60);
+        var ls = 0, msal = 0;
+        try { for (var k = 0; k < localStorage.length; k++) { var key = localStorage.key(k) || ''; ls++; if (key.toLowerCase().indexOf('msal') === 0) msal++; } } catch(e){}
+        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ifr=' + ifr.length + ifs + ' ls=' + ls + '/msal' + msal + ' ready=' + document.readyState + ' txt=' + txt.slice(0, 40));
       } catch(e){}
     }
-    var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000];
+    var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 45000, 60000, 80000];
     for (var i = 0; i < times.length; i++) (function(t){ setTimeout(function(){ snap(t + 'ms'); }, t); })(times[i]);
     return 'ok';
   } catch (e) { return 'err ' + e; }
