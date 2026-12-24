@@ -631,8 +631,7 @@ namespace NuTeams
                     }
                     catch { }
                 }
-                if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt &&
-                    (now - engineStartedAt).TotalSeconds < 240)
+                if (engineStartedAt != DateTime.MinValue && nextMemReportAt != DateTime.MinValue && now >= nextMemReportAt)
                 {
                     nextMemReportAt = now.AddSeconds(5);
                     traceLogged = 0;

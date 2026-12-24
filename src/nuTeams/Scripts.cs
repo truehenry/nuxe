@@ -538,7 +538,7 @@ namespace NuTeams
         if (out.length) console.log('[diag res ' + tag + '] n=' + out.length + ' ' + out.join(' ').slice(0, 1200));
       } catch(e){}
     }
-    var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 45000, 60000, 80000];
+    var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000, 45000, 60000, 80000, 100000, 120000, 150000, 180000, 220000];
     for (var i = 0; i < times.length; i++) (function(t){ setTimeout(function(){ snap(t + 'ms'); resLog(t + 'ms'); }, t); })(times[i]);
     return 'ok';
   } catch (e) { return 'err ' + e; }
