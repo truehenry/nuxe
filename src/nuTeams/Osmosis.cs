@@ -277,88 +277,130 @@ namespace NuTeams
 
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate int lw_init_Fn(ref Config config);
+        static lw_init_Fn_Fn lw_init_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_suspend_Fn(IntPtr done, IntPtr context);
+        static lw_suspend_Fn_Fn lw_suspend_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_resume_Fn();
+        static lw_resume_Fn_Fn lw_resume_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_memory_pressure_Fn(int critical);
+        static lw_memory_pressure_Fn_Fn lw_memory_pressure_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_network_changed_Fn(int online, int switched);
+        static lw_network_changed_Fn_Fn lw_network_changed_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_trace_enable_Fn(int enabled);
+        static lw_trace_enable_Fn_Fn lw_trace_enable_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_memory_report_Fn();
+        static lw_memory_report_Fn_Fn lw_memory_report_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_command_Fn([MarshalAs(UnmanagedType.LPStr)] string command);
+        static lw_command_Fn_Fn lw_command_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate IntPtr lw_view_create_Fn(IntPtr swapChainPanel, int width, int height, float deviceScale);
+        static lw_view_create_Fn_Fn lw_view_create_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_destroy_Fn(IntPtr view);
+        static lw_view_destroy_Fn_Fn lw_view_destroy_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_resize_Fn(IntPtr view, int width, int height);
+        static lw_view_resize_Fn_Fn lw_view_resize_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_set_visible_Fn(IntPtr view, int visible);
+        static lw_view_set_visible_Fn_Fn lw_view_set_visible_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_view_set_user_agent_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string userAgent);
+        static lw_view_set_user_agent_Fn_Fn lw_view_set_user_agent_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_view_load_url_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        static lw_view_load_url_Fn_Fn lw_view_load_url_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_reload_Fn(IntPtr view);
+        static lw_view_reload_Fn_Fn lw_view_reload_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_stop_Fn(IntPtr view);
+        static lw_view_stop_Fn_Fn lw_view_stop_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_go_back_Fn(IntPtr view);
+        static lw_view_go_back_Fn_Fn lw_view_go_back_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_go_forward_Fn(IntPtr view);
+        static lw_view_go_forward_Fn_Fn lw_view_go_forward_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_view_find_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string text, int backwards);
+        static lw_view_find_Fn_Fn lw_view_find_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_view_run_script_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string script);
+        static lw_view_run_script_Fn_Fn lw_view_run_script_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_view_download_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        static lw_view_download_Fn_Fn lw_view_download_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_view_exit_fullscreen_Fn(IntPtr view);
+        static lw_view_exit_fullscreen_Fn_Fn lw_view_exit_fullscreen_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_touch_Fn(IntPtr view, int pointerId, int phase, float x, float y, ulong timestampUs);
+        static lw_input_touch_Fn_Fn lw_input_touch_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_pan_Fn(IntPtr view, int phase, float x, float y, float dx, float dy, ulong timestampUs);
+        static lw_input_pan_Fn_Fn lw_input_pan_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_zoom_Fn(IntPtr view, int phase, float scale, float centerX, float centerY);
+        static lw_input_zoom_Fn_Fn lw_input_zoom_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_tap_Fn(IntPtr view, float x, float y, ulong timestampUs);
+        static lw_input_tap_Fn_Fn lw_input_tap_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_double_tap_Fn(IntPtr view, float x, float y);
+        static lw_input_double_tap_Fn_Fn lw_input_double_tap_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_long_press_Fn(IntPtr view, float x, float y);
+        static lw_input_long_press_Fn_Fn lw_input_long_press_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_input_key_Fn(IntPtr view, int virtualKey, int down);
+        static lw_input_key_Fn_Fn lw_input_key_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_text_edit_Fn(IntPtr view, uint sequence, int start, int end, [MarshalAs(UnmanagedType.LPWStr)] string text, int selectionStart, int selectionEnd);
+        static lw_text_edit_Fn_Fn lw_text_edit_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_text_enter_Fn(IntPtr view);
+        static lw_text_enter_Fn_Fn lw_text_enter_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_text_blur_Fn(IntPtr view);
+        static lw_text_blur_Fn_Fn lw_text_blur_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_dialog_reply_Fn(IntPtr view, int id, int accepted, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        static lw_dialog_reply_Fn_Fn lw_dialog_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_file_chooser_reply_Fn(IntPtr view, int id, IntPtr paths, int count);
+        static lw_file_chooser_reply_Fn_Fn lw_file_chooser_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_download_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string path);
+        static lw_download_reply_Fn_Fn lw_download_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_picker_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        static lw_picker_reply_Fn_Fn lw_picker_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
         delegate void lw_password_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string user, [MarshalAs(UnmanagedType.LPWStr)] string password);
+        static lw_password_reply_Fn_Fn lw_password_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_permission_reply_Fn(IntPtr view, int id, int allowed);
+        static lw_permission_reply_Fn_Fn lw_permission_reply_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_geolocation_update_Fn(double latitude, double longitude, double accuracy, double altitude, double altitudeAccuracy, double heading, double speed);
+        static lw_geolocation_update_Fn_Fn lw_geolocation_update_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_geolocation_error_Fn(int code);
+        static lw_geolocation_error_Fn_Fn lw_geolocation_error_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate void lw_notification_clicked_Fn(IntPtr view, int id);
+        static lw_notification_clicked_Fn_Fn lw_notification_clicked_Fn_Ptr;
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         delegate IntPtr lw_window_reply_Fn(IntPtr opener, int id, IntPtr swapChainPanel, int width, int height, float deviceScale);
+        static lw_window_reply_Fn_Fn lw_window_reply_Fn_Ptr;
 
         public static int lw_init(ref Config config)
         {
