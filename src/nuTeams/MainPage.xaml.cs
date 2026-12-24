@@ -458,13 +458,35 @@ namespace NuTeams
             bool k = false;
             try { k = Osmosis.SetEnvironmentVariable(name, value); } catch (Exception ex) { Log.Error("engine", "SetEnvironmentVariable " + name, ex); }
             int c = -999;
-            try { c = Osmosis._wputenv_s(name, value); }
-            catch (Exception ex1)
+            string via = "";
+            IntPtr nPtr = IntPtr.Zero, vPtr = IntPtr.Zero, fnPtr = IntPtr.Zero, mod = IntPtr.Zero;
+            try
             {
-                try { c = Osmosis._wputenv_s_apiset(name, value); }
-                catch (Exception ex2) { Log.Error("engine", "putenv " + name, ex2); }
+                foreach (var dll in new[] { "ucrtbase.dll", "api-ms-win-crt-environment-l1-1-0.dll", "msvcrt.dll" })
+                {
+                    IntPtr h = Osmosis.LoadLibrary(dll);
+                    if (h == IntPtr.Zero) continue;
+                    IntPtr p = Osmosis.GetProcAddress(h, "_wputenv_s");
+                    if (p == IntPtr.Zero) { Osmosis.FreeLibrary(h); continue; }
+                    mod = h; fnPtr = p; via = dll;
+                    break;
+                }
+                if (fnPtr != IntPtr.Zero)
+                {
+                    nPtr = Marshal.StringToHGlobalUni(name);
+                    vPtr = Marshal.StringToHGlobalUni(value);
+                    var fn = (Osmosis.WidePutenvDelegate)Marshal.GetDelegateForFunctionPointer(fnPtr, typeof(Osmosis.WidePutenvDelegate));
+                    c = fn(nPtr, vPtr);
+                }
             }
-            Log.Write("engine", "env " + name + "=" + value + " kernel32=" + k + " ucrt=" + c);
+            catch (Exception ex) { Log.Error("engine", "wputenv_s " + name, ex); }
+            finally
+            {
+                if (nPtr != IntPtr.Zero) Marshal.FreeHGlobal(nPtr);
+                if (vPtr != IntPtr.Zero) Marshal.FreeHGlobal(vPtr);
+                if (mod != IntPtr.Zero) Osmosis.FreeLibrary(mod);
+            }
+            Log.Write("engine", "env " + name + "=" + value + " kernel32=" + k + " ucrt=" + c + " via=" + via);
         }
 
         float GetDisplayScale()

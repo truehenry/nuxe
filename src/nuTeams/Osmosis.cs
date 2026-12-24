@@ -130,11 +130,17 @@ namespace NuTeams
         [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
         public static extern bool SetEnvironmentVariable(string name, string value);
 
-        [DllImport("ucrtbase.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern int _wputenv_s(string name, string value);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        public static extern IntPtr LoadLibrary(string fileName);
 
-        [DllImport("api-ms-win-crt-environment-l1-1-0.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern int _wputenv_s_apiset(string name, string value);
+        [DllImport("kernel32.dll", CharSet = CharSet.Ansi, SetLastError = true)]
+        public static extern IntPtr GetProcAddress(IntPtr module, string procName);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        public static extern bool FreeLibrary(IntPtr module);
+
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        public delegate int WidePutenvDelegate(IntPtr name, IntPtr value);
 
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int lw_init(ref Config config);
