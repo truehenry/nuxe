@@ -127,6 +127,15 @@ namespace NuTeams
         // Kept for App lifecycle helpers.
         public static volatile bool Initialized;
 
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, ExactSpelling = true, SetLastError = true)]
+        public static extern bool SetEnvironmentVariable(string name, string value);
+
+        [DllImport("ucrtbase.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int _wputenv_s(string name, string value);
+
+        [DllImport("api-ms-win-crt-environment-l1-1-0.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
+        public static extern int _wputenv_s_apiset(string name, string value);
+
         [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
         public static extern int lw_init(ref Config config);
 

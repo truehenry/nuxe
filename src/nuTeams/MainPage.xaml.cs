@@ -369,6 +369,14 @@ namespace NuTeams
                     catch (Exception ex) { Log.Error("engine", "delete bytecode cache", ex); }
                     string downloadPath = await PrepareDownloadFolder(local);
 
+                    // Tune JavaScriptCore for a 390 MB process: no JIT tiers and no compiler/GC
+                    // helper threads. JSC reads these JSC_* options from the environment when it
+                    // first initialises, so set them before lw_init loads webkit.dll's engine.
+                    SetJscOption("JSC_useJIT", "0");
+                    SetJscOption("JSC_useConcurrentJIT", "0");
+                    SetJscOption("JSC_useConcurrentGC", "0");
+                    SetJscOption("JSC_numberOfGCMarkers", "1");
+
                     engineCallback = OnEngineEvent;
                     var config = new Osmosis.Config
                     {
@@ -443,6 +451,20 @@ namespace NuTeams
                 Log.Immediate("engine", "start failed: " + ex.GetType().FullName + ": " + ex.Message + "\r\n" + ex.StackTrace);
                 ShowLoadError("nuTeams could not start.", ex.Message);
             }
+        }
+
+        void SetJscOption(string name, string value)
+        {
+            bool k = false;
+            try { k = Osmosis.SetEnvironmentVariable(name, value); } catch (Exception ex) { Log.Error("engine", "SetEnvironmentVariable " + name, ex); }
+            int c = -999;
+            try { c = Osmosis._wputenv_s(name, value); }
+            catch (Exception ex1)
+            {
+                try { c = Osmosis._wputenv_s_apiset(name, value); }
+                catch (Exception ex2) { Log.Error("engine", "putenv " + name, ex2); }
+            }
+            Log.Write("engine", "env " + name + "=" + value + " kernel32=" + k + " ucrt=" + c);
         }
 
         float GetDisplayScale()

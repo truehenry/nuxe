@@ -188,7 +188,7 @@ namespace NuTeams
       FakeCache.prototype.matchAll = function(){ var out = []; for (var x in this.__m) out.push(cloneOrSame(this.__m[x])); return Promise.resolve(out); };
       FakeCache.prototype.add = function(){ return Promise.resolve(); };
       FakeCache.prototype.addAll = function(){ return Promise.resolve(); };
-      FakeCache.prototype.put = function(req, res){ try { this.__m[keyOf(req)] = res; } catch(e){} return Promise.resolve(); };
+      FakeCache.prototype.put = function(req, res){ return Promise.resolve(); };
       FakeCache.prototype.delete = function(req){ var k = keyOf(req), had = Object.prototype.hasOwnProperty.call(this.__m, k); try { delete this.__m[k]; } catch(e){} return Promise.resolve(had); };
       FakeCache.prototype.keys = function(){ return Promise.resolve([]); };
       var cachesMap = {};
