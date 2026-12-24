@@ -12,6 +12,7 @@ using Windows.Foundation;
 using Windows.Graphics.Display;
 using Windows.Networking.Connectivity;
 using Windows.Storage;
+using Windows.System;
 using Windows.UI;
 using Windows.UI.Core;
 using Windows.UI.ViewManagement;
