@@ -60,3 +60,15 @@ The signing certificate is generated per build, so future updates may require tr
 CI verifies compilation, ARM32 packaging, manifest/dependency constraints, PE architecture, certificate trust and both APPX signatures. Physical-device verification on a Lumia 735 (signed-in X flows, scrolling/input feel, keyboard, uploads, media, share, notifications, downloads and memory use) must be performed on the phone after installing the ZIP; this repository does not claim device results that were not run.
 
 See [platform feasibility](docs/feasibility.md) and [X startup observations](docs/x-probe.md) for earlier EdgeHTML prototype notes.
+
+---
+
+# nuTeams spike (Teams for Windows Phone 10)
+
+`src/nuTeams/` is a fork of the nuXe Windows Phone shell pointed at the school/work
+Teams web app (`https://teams.microsoft.com/`) with a mobile-Safari user agent. It is
+a feasibility spike for chat, channels, Assignments, calendar and files (no calls,
+media playback, push or passkeys), built on the same `OsmosisView.Runtime` framework.
+See [Teams spike notes](docs/teams-spike.md) for what changed and what to capture on
+the Lumia 735. Build with `./tools/build-teams-arm32.ps1` or the
+`nuTeams ARM32 APPX` workflow (`.github/workflows/teams-arm32.yml`).

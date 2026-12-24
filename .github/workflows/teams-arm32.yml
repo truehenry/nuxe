@@ -1,0 +1,31 @@
+name: nuTeams ARM32 APPX
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'src/nuTeams/**'
+      - 'tools/build-teams-arm32.ps1'
+      - '.github/workflows/teams-arm32.yml'
+      - 'docs/teams-spike.md'
+      - 'README.md'
+
+permissions:
+  contents: read
+
+jobs:
+  appx:
+    runs-on: windows-2022
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, sign and verify ARM32 APPX
+        id: package
+        shell: powershell
+        run: ./tools/build-teams-arm32.ps1
+      - name: Upload sideload files
+        uses: actions/upload-artifact@v4
+        with:
+          name: nuTeams-ARM32
+          path: ${{ steps.package.outputs.artifact_path }}
+          if-no-files-found: error
