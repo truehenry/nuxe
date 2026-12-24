@@ -177,6 +177,14 @@ namespace NuTeams
         try { nav.serviceWorker = sw; } catch (e2) {}
       }
     }
+    try {
+      if (location.hostname === 'teams.cloud.microsoft' && (location.search || location.hash)) {
+        var clean = location.pathname || '/';
+        try { history.replaceState(null, '', clean); } catch (e) {}
+        try { window.msalHashLocation = ''; } catch (e) {}
+        console.log('[shim] stripped cloud url');
+      }
+    } catch (e) {}
     return 'ok';
   } catch (e) { return 'err ' + e; }
 })()
@@ -238,6 +246,26 @@ namespace NuTeams
     try {
       console.log('[diag] secure=' + window.isSecureContext + ' sw=' + (navigator.serviceWorker ? 1 : 0) + ' tt=' + (window.trustedTypes ? 1 : 0) + ' idb=' + (window.indexedDB ? 1 : 0) + ' subtle=' + (window.crypto && window.crypto.subtle ? 1 : 0));
     } catch(e){}
+    try {
+      var mo = new MutationObserver(function(muts){
+        try {
+          for (var m = 0; m < muts.length; m++) {
+            var added = muts[m].addedNodes;
+            for (var k = 0; k < added.length && k < 20; k++) {
+              var n = added[k];
+              if (!n || n.nodeType !== 1) continue;
+              if (n.tagName === 'IFRAME' || n.tagName === 'FRAME') {
+                console.log('[diag ifr+] ' + String(n.src || n.getAttribute('src') || '').slice(0, 110));
+                continue;
+              }
+              var fs = n.querySelectorAll ? n.querySelectorAll('iframe') : [];
+              for (var q = 0; q < fs.length && q < 4; q++) console.log('[diag ifr+] ' + String(fs[q].src || fs[q].getAttribute('src') || '').slice(0, 110));
+            }
+          }
+        } catch(e){}
+      });
+      mo.observe(document.documentElement || document, { childList: true, subtree: true });
+    } catch(e){}
     function snap(tag){
       try {
         var app = document.getElementById('app') || document.body;
@@ -245,7 +273,10 @@ namespace NuTeams
         var res = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource') : [];
         var js = 0, jsBytes = 0;
         for (var i = 0; i < res.length; i++) { if (/\.js(\?|$)/.test(res[i].name)) { js++; jsBytes += res[i].encodedBodySize || res[i].transferSize || 0; } }
-        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ready=' + document.readyState + ' txt=' + txt.slice(0, 60));
+        var ifr = document.querySelectorAll('iframe');
+        var ifs = '';
+        for (var j = 0; j < ifr.length && j < 2; j++) ifs += ' ' + String(ifr[j].src || ifr[j].getAttribute('src') || '-').slice(0, 45);
+        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ifr=' + ifr.length + ifs + ' ready=' + document.readyState + ' txt=' + txt.slice(0, 50));
       } catch(e){}
     }
     var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000];
