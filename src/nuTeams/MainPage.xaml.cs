@@ -368,6 +368,7 @@ namespace NuTeams
                     }
                     catch (Exception ex) { Log.Error("engine", "delete bytecode cache", ex); }
                     string downloadPath = await PrepareDownloadFolder(local);
+                    Osmosis.WebkitDirectory = runtime.InstalledLocation.Path;
 
                     engineCallback = OnEngineEvent;
                     var config = new Osmosis.Config

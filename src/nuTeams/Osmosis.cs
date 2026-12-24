@@ -215,130 +215,402 @@ namespace NuTeams
         [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
         public delegate int WidePutenvDelegate(IntPtr name, IntPtr value);
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern int lw_init(ref Config config);
+        static IntPtr webkitModule;
+        public static string WebkitDirectory = "";
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_suspend(IntPtr done, IntPtr context);
+        static void EnsureWebkit()
+        {
+            if (webkitModule != IntPtr.Zero) return;
+            IntPtr module = IntPtr.Zero;
+            if (!string.IsNullOrEmpty(WebkitDirectory))
+            {
+                try { module = LoadLibrary(WebkitDirectory.TrimEnd('\\') + "\\webkit.dll"); } catch { }
+            }
+            if (module == IntPtr.Zero) module = LoadLibrary("webkit.dll");
+            if (module == IntPtr.Zero) throw new Exception("webkit.dll is not available in the runtime framework package.");
+            lw_init_Ptr = (lw_init_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_init"), typeof(lw_init_Fn));
+            lw_suspend_Ptr = (lw_suspend_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_suspend"), typeof(lw_suspend_Fn));
+            lw_resume_Ptr = (lw_resume_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_resume"), typeof(lw_resume_Fn));
+            lw_memory_pressure_Ptr = (lw_memory_pressure_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_memory_pressure"), typeof(lw_memory_pressure_Fn));
+            lw_network_changed_Ptr = (lw_network_changed_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_network_changed"), typeof(lw_network_changed_Fn));
+            lw_trace_enable_Ptr = (lw_trace_enable_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_trace_enable"), typeof(lw_trace_enable_Fn));
+            lw_memory_report_Ptr = (lw_memory_report_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_memory_report"), typeof(lw_memory_report_Fn));
+            lw_command_Ptr = (lw_command_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_command"), typeof(lw_command_Fn));
+            lw_view_create_Ptr = (lw_view_create_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_create"), typeof(lw_view_create_Fn));
+            lw_view_destroy_Ptr = (lw_view_destroy_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_destroy"), typeof(lw_view_destroy_Fn));
+            lw_view_resize_Ptr = (lw_view_resize_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_resize"), typeof(lw_view_resize_Fn));
+            lw_view_set_visible_Ptr = (lw_view_set_visible_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_set_visible"), typeof(lw_view_set_visible_Fn));
+            lw_view_set_user_agent_Ptr = (lw_view_set_user_agent_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_set_user_agent"), typeof(lw_view_set_user_agent_Fn));
+            lw_view_load_url_Ptr = (lw_view_load_url_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_load_url"), typeof(lw_view_load_url_Fn));
+            lw_view_reload_Ptr = (lw_view_reload_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_reload"), typeof(lw_view_reload_Fn));
+            lw_view_stop_Ptr = (lw_view_stop_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_stop"), typeof(lw_view_stop_Fn));
+            lw_view_go_back_Ptr = (lw_view_go_back_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_go_back"), typeof(lw_view_go_back_Fn));
+            lw_view_go_forward_Ptr = (lw_view_go_forward_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_go_forward"), typeof(lw_view_go_forward_Fn));
+            lw_view_find_Ptr = (lw_view_find_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_find"), typeof(lw_view_find_Fn));
+            lw_view_run_script_Ptr = (lw_view_run_script_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_run_script"), typeof(lw_view_run_script_Fn));
+            lw_view_download_Ptr = (lw_view_download_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_download"), typeof(lw_view_download_Fn));
+            lw_view_exit_fullscreen_Ptr = (lw_view_exit_fullscreen_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_view_exit_fullscreen"), typeof(lw_view_exit_fullscreen_Fn));
+            lw_input_touch_Ptr = (lw_input_touch_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_touch"), typeof(lw_input_touch_Fn));
+            lw_input_pan_Ptr = (lw_input_pan_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_pan"), typeof(lw_input_pan_Fn));
+            lw_input_zoom_Ptr = (lw_input_zoom_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_zoom"), typeof(lw_input_zoom_Fn));
+            lw_input_tap_Ptr = (lw_input_tap_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_tap"), typeof(lw_input_tap_Fn));
+            lw_input_double_tap_Ptr = (lw_input_double_tap_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_double_tap"), typeof(lw_input_double_tap_Fn));
+            lw_input_long_press_Ptr = (lw_input_long_press_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_long_press"), typeof(lw_input_long_press_Fn));
+            lw_input_key_Ptr = (lw_input_key_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_input_key"), typeof(lw_input_key_Fn));
+            lw_text_edit_Ptr = (lw_text_edit_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_text_edit"), typeof(lw_text_edit_Fn));
+            lw_text_enter_Ptr = (lw_text_enter_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_text_enter"), typeof(lw_text_enter_Fn));
+            lw_text_blur_Ptr = (lw_text_blur_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_text_blur"), typeof(lw_text_blur_Fn));
+            lw_dialog_reply_Ptr = (lw_dialog_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_dialog_reply"), typeof(lw_dialog_reply_Fn));
+            lw_file_chooser_reply_Ptr = (lw_file_chooser_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_file_chooser_reply"), typeof(lw_file_chooser_reply_Fn));
+            lw_download_reply_Ptr = (lw_download_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_download_reply"), typeof(lw_download_reply_Fn));
+            lw_picker_reply_Ptr = (lw_picker_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_picker_reply"), typeof(lw_picker_reply_Fn));
+            lw_password_reply_Ptr = (lw_password_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_password_reply"), typeof(lw_password_reply_Fn));
+            lw_permission_reply_Ptr = (lw_permission_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_permission_reply"), typeof(lw_permission_reply_Fn));
+            lw_geolocation_update_Ptr = (lw_geolocation_update_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_geolocation_update"), typeof(lw_geolocation_update_Fn));
+            lw_geolocation_error_Ptr = (lw_geolocation_error_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_geolocation_error"), typeof(lw_geolocation_error_Fn));
+            lw_notification_clicked_Ptr = (lw_notification_clicked_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_notification_clicked"), typeof(lw_notification_clicked_Fn));
+            lw_window_reply_Ptr = (lw_window_reply_Fn)Marshal.GetDelegateForFunctionPointer(GetProcAddress(module, "lw_window_reply"), typeof(lw_window_reply_Fn));
+            webkitModule = module;
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_resume();
+        public static bool WebkitLoaded { get { return webkitModule != IntPtr.Zero; } }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_memory_pressure(int critical);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int lw_init_Fn(ref Config config);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_suspend_Fn(IntPtr done, IntPtr context);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_resume_Fn();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_memory_pressure_Fn(int critical);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_network_changed_Fn(int online, int switched);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_trace_enable_Fn(int enabled);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_memory_report_Fn();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_command_Fn([MarshalAs(UnmanagedType.LPStr)] string command);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate IntPtr lw_view_create_Fn(IntPtr swapChainPanel, int width, int height, float deviceScale);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_destroy_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_resize_Fn(IntPtr view, int width, int height);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_set_visible_Fn(IntPtr view, int visible);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_view_set_user_agent_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string userAgent);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_view_load_url_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_reload_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_stop_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_go_back_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_go_forward_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_view_find_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string text, int backwards);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_view_run_script_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string script);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_view_download_Fn(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_view_exit_fullscreen_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_touch_Fn(IntPtr view, int pointerId, int phase, float x, float y, ulong timestampUs);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_pan_Fn(IntPtr view, int phase, float x, float y, float dx, float dy, ulong timestampUs);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_zoom_Fn(IntPtr view, int phase, float scale, float centerX, float centerY);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_tap_Fn(IntPtr view, float x, float y, ulong timestampUs);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_double_tap_Fn(IntPtr view, float x, float y);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_long_press_Fn(IntPtr view, float x, float y);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_input_key_Fn(IntPtr view, int virtualKey, int down);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_text_edit_Fn(IntPtr view, uint sequence, int start, int end, [MarshalAs(UnmanagedType.LPWStr)] string text, int selectionStart, int selectionEnd);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_text_enter_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_text_blur_Fn(IntPtr view);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_dialog_reply_Fn(IntPtr view, int id, int accepted, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_file_chooser_reply_Fn(IntPtr view, int id, IntPtr paths, int count);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_download_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string path);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_picker_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl, CharSet = CharSet.Unicode)]
+        delegate void lw_password_reply_Fn(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string user, [MarshalAs(UnmanagedType.LPWStr)] string password);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_permission_reply_Fn(IntPtr view, int id, int allowed);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_geolocation_update_Fn(double latitude, double longitude, double accuracy, double altitude, double altitudeAccuracy, double heading, double speed);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_geolocation_error_Fn(int code);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate void lw_notification_clicked_Fn(IntPtr view, int id);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate IntPtr lw_window_reply_Fn(IntPtr opener, int id, IntPtr swapChainPanel, int width, int height, float deviceScale);
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_network_changed(int online, int switched);
+        public static int lw_init(ref Config config)
+        {
+            EnsureWebkit();
+            return lw_init_Ptr(ref config);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_trace_enable(int enabled);
+        public static void lw_suspend(IntPtr done, IntPtr context)
+        {
+            EnsureWebkit();
+            lw_suspend_Ptr(done, context);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_memory_report();
+        public static void lw_resume()
+        {
+            EnsureWebkit();
+            lw_resume_Ptr();
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_command([MarshalAs(UnmanagedType.LPStr)] string command);
+        public static void lw_memory_pressure(int critical)
+        {
+            EnsureWebkit();
+            lw_memory_pressure_Ptr(critical);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern IntPtr lw_view_create(IntPtr swapChainPanel, int width, int height, float deviceScale);
+        public static void lw_network_changed(int online, int switched)
+        {
+            EnsureWebkit();
+            lw_network_changed_Ptr(online, switched);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_destroy(IntPtr view);
+        public static void lw_trace_enable(int enabled)
+        {
+            EnsureWebkit();
+            lw_trace_enable_Ptr(enabled);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_resize(IntPtr view, int width, int height);
+        public static void lw_memory_report()
+        {
+            EnsureWebkit();
+            lw_memory_report_Ptr();
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_set_visible(IntPtr view, int visible);
+        public static void lw_command([MarshalAs(UnmanagedType.LPStr)] string command)
+        {
+            EnsureWebkit();
+            lw_command_Ptr(command);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_view_set_user_agent(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string userAgent);
+        public static IntPtr lw_view_create(IntPtr swapChainPanel, int width, int height, float deviceScale)
+        {
+            EnsureWebkit();
+            return lw_view_create_Ptr(swapChainPanel, width, height, deviceScale);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_view_load_url(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        public static void lw_view_destroy(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_destroy_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_reload(IntPtr view);
+        public static void lw_view_resize(IntPtr view, int width, int height)
+        {
+            EnsureWebkit();
+            lw_view_resize_Ptr(view, width, height);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_stop(IntPtr view);
+        public static void lw_view_set_visible(IntPtr view, int visible)
+        {
+            EnsureWebkit();
+            lw_view_set_visible_Ptr(view, visible);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_go_back(IntPtr view);
+        public static void lw_view_set_user_agent(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string userAgent)
+        {
+            EnsureWebkit();
+            lw_view_set_user_agent_Ptr(view, userAgent);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_go_forward(IntPtr view);
+        public static void lw_view_load_url(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url)
+        {
+            EnsureWebkit();
+            lw_view_load_url_Ptr(view, url);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_view_find(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string text, int backwards);
+        public static void lw_view_reload(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_reload_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_view_run_script(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string script);
+        public static void lw_view_stop(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_stop_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_view_download(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url);
+        public static void lw_view_go_back(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_go_back_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_view_exit_fullscreen(IntPtr view);
+        public static void lw_view_go_forward(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_go_forward_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_touch(IntPtr view, int pointerId, int phase, float x, float y, ulong timestampUs);
+        public static void lw_view_find(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string text, int backwards)
+        {
+            EnsureWebkit();
+            lw_view_find_Ptr(view, id, text, backwards);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_pan(IntPtr view, int phase, float x, float y, float dx, float dy, ulong timestampUs);
+        public static void lw_view_run_script(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string script)
+        {
+            EnsureWebkit();
+            lw_view_run_script_Ptr(view, id, script);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_zoom(IntPtr view, int phase, float scale, float centerX, float centerY);
+        public static void lw_view_download(IntPtr view, [MarshalAs(UnmanagedType.LPWStr)] string url)
+        {
+            EnsureWebkit();
+            lw_view_download_Ptr(view, url);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_tap(IntPtr view, float x, float y, ulong timestampUs);
+        public static void lw_view_exit_fullscreen(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_view_exit_fullscreen_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_double_tap(IntPtr view, float x, float y);
+        public static void lw_input_touch(IntPtr view, int pointerId, int phase, float x, float y, ulong timestampUs)
+        {
+            EnsureWebkit();
+            lw_input_touch_Ptr(view, pointerId, phase, x, y, timestampUs);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_long_press(IntPtr view, float x, float y);
+        public static void lw_input_pan(IntPtr view, int phase, float x, float y, float dx, float dy, ulong timestampUs)
+        {
+            EnsureWebkit();
+            lw_input_pan_Ptr(view, phase, x, y, dx, dy, timestampUs);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_input_key(IntPtr view, int virtualKey, int down);
+        public static void lw_input_zoom(IntPtr view, int phase, float scale, float centerX, float centerY)
+        {
+            EnsureWebkit();
+            lw_input_zoom_Ptr(view, phase, scale, centerX, centerY);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_text_edit(IntPtr view, uint sequence, int start, int end, [MarshalAs(UnmanagedType.LPWStr)] string text, int selectionStart, int selectionEnd);
+        public static void lw_input_tap(IntPtr view, float x, float y, ulong timestampUs)
+        {
+            EnsureWebkit();
+            lw_input_tap_Ptr(view, x, y, timestampUs);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_text_enter(IntPtr view);
+        public static void lw_input_double_tap(IntPtr view, float x, float y)
+        {
+            EnsureWebkit();
+            lw_input_double_tap_Ptr(view, x, y);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_text_blur(IntPtr view);
+        public static void lw_input_long_press(IntPtr view, float x, float y)
+        {
+            EnsureWebkit();
+            lw_input_long_press_Ptr(view, x, y);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_dialog_reply(IntPtr view, int id, int accepted, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        public static void lw_input_key(IntPtr view, int virtualKey, int down)
+        {
+            EnsureWebkit();
+            lw_input_key_Ptr(view, virtualKey, down);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_file_chooser_reply(IntPtr view, int id, IntPtr paths, int count);
+        public static void lw_text_edit(IntPtr view, uint sequence, int start, int end, [MarshalAs(UnmanagedType.LPWStr)] string text, int selectionStart, int selectionEnd)
+        {
+            EnsureWebkit();
+            lw_text_edit_Ptr(view, sequence, start, end, text, selectionStart, selectionEnd);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_download_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string path);
+        public static void lw_text_enter(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_text_enter_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_picker_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string value);
+        public static void lw_text_blur(IntPtr view)
+        {
+            EnsureWebkit();
+            lw_text_blur_Ptr(view);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, CharSet = CharSet.Unicode, ExactSpelling = true)]
-        public static extern void lw_password_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string user, [MarshalAs(UnmanagedType.LPWStr)] string password);
+        public static void lw_dialog_reply(IntPtr view, int id, int accepted, [MarshalAs(UnmanagedType.LPWStr)] string value)
+        {
+            EnsureWebkit();
+            lw_dialog_reply_Ptr(view, id, accepted, value);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_permission_reply(IntPtr view, int id, int allowed);
+        public static void lw_file_chooser_reply(IntPtr view, int id, IntPtr paths, int count)
+        {
+            EnsureWebkit();
+            lw_file_chooser_reply_Ptr(view, id, paths, count);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_geolocation_update(double latitude, double longitude, double accuracy, double altitude, double altitudeAccuracy, double heading, double speed);
+        public static void lw_download_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string path)
+        {
+            EnsureWebkit();
+            lw_download_reply_Ptr(view, id, path);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_geolocation_error(int code);
+        public static void lw_picker_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string value)
+        {
+            EnsureWebkit();
+            lw_picker_reply_Ptr(view, id, value);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern void lw_notification_clicked(IntPtr view, int id);
+        public static void lw_password_reply(IntPtr view, int id, [MarshalAs(UnmanagedType.LPWStr)] string user, [MarshalAs(UnmanagedType.LPWStr)] string password)
+        {
+            EnsureWebkit();
+            lw_password_reply_Ptr(view, id, user, password);
+        }
 
-        [DllImport("webkit.dll", CallingConvention = CallingConvention.Cdecl, ExactSpelling = true)]
-        public static extern IntPtr lw_window_reply(IntPtr opener, int id, IntPtr swapChainPanel, int width, int height, float deviceScale);
+        public static void lw_permission_reply(IntPtr view, int id, int allowed)
+        {
+            EnsureWebkit();
+            lw_permission_reply_Ptr(view, id, allowed);
+        }
+
+        public static void lw_geolocation_update(double latitude, double longitude, double accuracy, double altitude, double altitudeAccuracy, double heading, double speed)
+        {
+            EnsureWebkit();
+            lw_geolocation_update_Ptr(latitude, longitude, accuracy, altitude, altitudeAccuracy, heading, speed);
+        }
+
+        public static void lw_geolocation_error(int code)
+        {
+            EnsureWebkit();
+            lw_geolocation_error_Ptr(code);
+        }
+
+        public static void lw_notification_clicked(IntPtr view, int id)
+        {
+            EnsureWebkit();
+            lw_notification_clicked_Ptr(view, id);
+        }
+
+        public static IntPtr lw_window_reply(IntPtr opener, int id, IntPtr swapChainPanel, int width, int height, float deviceScale)
+        {
+            EnsureWebkit();
+            return lw_window_reply_Ptr(opener, id, swapChainPanel, width, height, deviceScale);
+        }
+
     }
 }
