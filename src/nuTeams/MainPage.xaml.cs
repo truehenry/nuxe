@@ -39,6 +39,7 @@ namespace NuTeams
         const int ScriptMobile = 8;
         const int ScriptProbe = 16;
         const int ScriptDiag = 32;
+        const int ScriptShim = 64;
 
         // Health watchdog: a tiny script round-trip proves the page's own JavaScript
         // thread still runs. A view whose web process died keeps its last frame and
@@ -871,6 +872,7 @@ namespace NuTeams
                 host.Failed = false;
                 SendCalmScript(host);
                 SendMobileScript(host);
+                SendShimScript(host);
                 SendDiagScript(host);
             }
             else if (state == Osmosis.LW_LOAD_FINISHED)
@@ -880,6 +882,7 @@ namespace NuTeams
                 host.Failed = false;
                 SendCalmScript(host);
                 SendMobileScript(host);
+                SendShimScript(host);
                 SendDiagScript(host);
                 SendProbeScript(host);
                 if (host == main)
@@ -1001,6 +1004,12 @@ namespace NuTeams
         {
             if (host == null || host.View == IntPtr.Zero) return;
             try { Osmosis.lw_view_run_script(host.View, ScriptDiag, Scripts.Diag); } catch { }
+        }
+
+        void SendShimScript(ViewHost host)
+        {
+            if (host == null || host.View == IntPtr.Zero) return;
+            try { Osmosis.lw_view_run_script(host.View, ScriptShim, Scripts.PlatformShim); } catch { }
         }
 
         void SendHealth(ViewHost host)

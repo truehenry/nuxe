@@ -140,6 +140,48 @@ namespace NuTeams
   setTimeout(function(){ report('15s'); }, 15000);
 })()
 ";
+        // This WebKit port has no ServiceWorker API, and Teams calls
+        // navigator.serviceWorker.getRegistration() without guarding it. A minimal
+        // no-op shim lets the experience loader finish instead of rejecting.
+        public const string PlatformShim = @"
+(function(){
+  try {
+    if (window.__nteamsShim) return 'ok';
+    window.__nteamsShim = 1;
+    var nav = window.navigator;
+    if (!nav.serviceWorker) {
+      var noop = function(){};
+      function FakeRegistration(){
+        this.scope = (location.origin || '') + '/';
+        this.installing = null; this.waiting = null; this.active = null;
+      }
+      FakeRegistration.prototype.update = function(){ return Promise.resolve(new FakeRegistration()); };
+      FakeRegistration.prototype.unregister = function(){ return Promise.resolve(true); };
+      FakeRegistration.prototype.addEventListener = noop;
+      FakeRegistration.prototype.removeEventListener = noop;
+      FakeRegistration.prototype.dispatchEvent = function(){ return false; };
+      var sw = {
+        controller: null,
+        ready: new Promise(function(){}),
+        getRegistration: function(){ return Promise.resolve(undefined); },
+        getRegistrations: function(){ return Promise.resolve([]); },
+        register: function(){ return Promise.resolve(new FakeRegistration()); },
+        addEventListener: noop,
+        removeEventListener: noop,
+        dispatchEvent: function(){ return false; },
+        startMessages: noop
+      };
+      try {
+        Object.defineProperty(Object.getPrototypeOf(nav), 'serviceWorker', { get: function(){ return sw; }, configurable: true });
+      } catch (e) {
+        try { nav.serviceWorker = sw; } catch (e2) {}
+      }
+    }
+    return 'ok';
+  } catch (e) { return 'err ' + e; }
+})()
+";
+
         // Diagnostic hooks: capture uncaught errors/rejections with details, log
         // network calls and a few DOM snapshots, to see where post-login bootstrap stalls.
         public const string Diag = @"
@@ -200,7 +242,10 @@ namespace NuTeams
       try {
         var app = document.getElementById('app') || document.body;
         var txt = (document.body ? (document.body.innerText || '') : '').replace(/\s+/g, ' ').trim();
-        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' txt=' + txt.slice(0, 90));
+        var res = (performance && performance.getEntriesByType) ? performance.getEntriesByType('resource') : [];
+        var js = 0, jsBytes = 0;
+        for (var i = 0; i < res.length; i++) { if (/\.js(\?|$)/.test(res[i].name)) { js++; jsBytes += res[i].encodedBodySize || res[i].transferSize || 0; } }
+        console.log('[diag ' + tag + '] applen=' + (app ? app.innerHTML.length : -1) + ' kids=' + (app ? app.children.length : -1) + ' res=' + res.length + ' js=' + js + '/' + Math.round(jsBytes/1024) + 'KB ready=' + document.readyState + ' txt=' + txt.slice(0, 60));
       } catch(e){}
     }
     var times = [1000, 3000, 5000, 8000, 12000, 18000, 25000, 35000];

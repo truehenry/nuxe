@@ -4,7 +4,7 @@
   xmlns:mp="http://schemas.microsoft.com/appx/2014/phone/manifest"
   xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10"
   IgnorableNamespaces="mp uap">
-  <Identity Name="nuTeams.Mobile" Publisher="CN=nuTeams Development" Version="0.1.0.5" ProcessorArchitecture="arm" />
+  <Identity Name="nuTeams.Mobile" Publisher="CN=nuTeams Development" Version="0.1.0.6" ProcessorArchitecture="arm" />
   <mp:PhoneIdentity PhoneProductId="9bbd9780-c9ad-445b-9db5-1be05e886e82" PhonePublisherId="00000000-0000-0000-0000-000000000000" />
   <Properties>
     <DisplayName>nuTeams</DisplayName>
