@@ -160,13 +160,9 @@ namespace NuTeams
                 Log.Write("engine", "webkit.dll already loaded=" + (pre != IntPtr.Zero));
             }
             catch { }
-            // Tune JavaScriptCore for a 390 MB process: no JIT tiers/helper threads,
-            // and keep the JS heap close to live size instead of doubling it.
-            SetJscOption("JSC_useJIT", "0");
-            SetJscOption("JSC_useConcurrentJIT", "0");
-            SetJscOption("JSC_useConcurrentGC", "0");
-            SetJscOption("JSC_useRegExpJIT", "0");
-            SetJscOption("JSC_numberOfGCMarkers", "1");
+            // Tune JavaScriptCore for a 390 MB process: keep the JS heap close to live
+            // size instead of doubling it (JIT stays on: disabling it made Teams' heavy
+            // synchronous JS 4-5x slower, which kept memory churning longer).
             SetJscOption("JSC_smallHeapRAMFraction", "0.01");
             SetJscOption("JSC_mediumHeapRAMFraction", "0.02");
             SetJscOption("JSC_smallHeapGrowthFactor", "1.25");

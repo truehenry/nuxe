@@ -28,7 +28,7 @@ namespace NuTeams
         // School / work Teams web app. The sign-in redirect chain
         // (login.microsoftonline.com) is followed in this same view because this
         // phone cannot host a second WebKit view.
-        const string HomeUrl = "https://teams.microsoft.com/";
+        const string HomeUrl = "https://teams.cloud.microsoft/";
         // Teams redirects every phone/tablet UA to /v2/unsupported-browser on this
         // endpoint, so present as desktop Safari (same WebKit family as the engine).
         const string BrowserUserAgent = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15";
@@ -526,7 +526,7 @@ namespace NuTeams
                                 if (!Osmosis.Initialized) return;
                                 double ws = (double)MemoryManager.AppMemoryUsage / 1048576.0;
                                 double limit = (double)MemoryManager.AppMemoryUsageLimit / 1048576.0;
-                                if (limit <= 1 || ws < limit * 0.93) return;
+                                if (limit <= 1 || ws < limit * 0.86) return;
                                 DateTime now = DateTime.UtcNow;
                                 if ((now - lastMemPressure).TotalSeconds < 3.0) return;
                                 lastMemPressure = now;
@@ -610,10 +610,10 @@ namespace NuTeams
                         Log.Write("hb", "age=" + ((int)age) + "s uiMB=" + ws.ToString("0.0", CultureInfo.InvariantCulture) +
                             " limitMB=" + limit.ToString("0.0", CultureInfo.InvariantCulture) +
                             " level=" + MemoryManager.AppMemoryUsageLevel + " splash=" + splashActive);
-                        if (limit > 1 && ws > limit * 0.78)
+                        if (limit > 1 && ws > limit * 0.72)
                         {
-                            bool crit = ws > limit * 0.93;
-                            double gap = crit ? 2.0 : 6.0;
+                            bool crit = ws > limit * 0.86;
+                            double gap = crit ? 2.5 : 5.0;
                             if ((now - lastMemPressure).TotalSeconds >= gap)
                             {
                                 lastMemPressure = now;
